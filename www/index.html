@@ -18,6 +18,7 @@
       --amber: #f59e0b;
       --red: #ef4444;
       --blue: #3b82f6;
+      --purple: #a855f7;
       --safe-top: env(safe-area-inset-top, 20px);
       --safe-bottom: env(safe-area-inset-bottom, 20px);
     }
@@ -57,17 +58,25 @@
       display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
 
+    /* Sélecteur de mode recherche : Train 1 vs Train 2 (Correspondance) */
     .search-wrap { position: relative; pointer-events: auto; width: 100%; }
+    .search-box-row { display: flex; gap: 6px; align-items: center; }
+    .mode-pill {
+      padding: 9px 11px; border-radius: 14px; border: 1px solid var(--border);
+      background: var(--card); color: var(--green); font-size: 12px; font-weight: 700;
+      white-space: nowrap; cursor: pointer;
+    }
+    .mode-pill.conn-mode { color: var(--purple); border-color: rgba(168, 85, 247, 0.5); }
     .search-input {
-      width: 100%; padding: 10px 14px; border-radius: 16px;
+      flex: 1; padding: 10px 13px; border-radius: 14px;
       background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      border: 1px solid var(--border); color: var(--text); font-size: 14px; outline: none;
+      border: 1px solid var(--border); color: var(--text); font-size: 13.5px; outline: none;
     }
     .search-input::placeholder { color: var(--muted); }
     .search-results {
       position: absolute; top: 44px; left: 0; right: 0;
       background: #0f172a; border: 1px solid var(--border); border-radius: 16px;
-      max-height: 230px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.75);
+      max-height: 230px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.8);
     }
     .search-results.open { display: block; }
     .search-item {
@@ -86,16 +95,16 @@
       border-top: 1px solid var(--border); border-radius: 24px 24px 0 0;
       box-shadow: 0 -10px 30px rgba(0,0,0,0.55);
       transition: max-height 0.3s ease;
-      max-height: 265px;
+      max-height: 310px;
       display: flex; flex-direction: column;
     }
-    .bottom-sheet.expanded { max-height: 68vh; }
+    .bottom-sheet.expanded { max-height: 72vh; }
     .sheet-drag-zone { cursor: pointer; padding-bottom: 6px; }
     .sheet-handle {
       width: 38px; height: 4px; background: rgba(255,255,255,0.28);
       border-radius: 2px; margin: 0 auto 10px;
     }
-    .train-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+    .train-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
     .train-title { font-size: 17px; font-weight: 700; }
     .train-sub { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
     .badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -103,18 +112,30 @@
     .badge.warn { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245,158,11,0.4); }
     .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
 
-    .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    /* Carte de correspondance active */
+    .conn-banner {
+      background: rgba(168, 85, 247, 0.14); border: 1px solid rgba(168, 85, 247, 0.4);
+      border-radius: 14px; padding: 8px 12px; margin-bottom: 9px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .conn-info { font-size: 12px; line-height: 1.35; }
+    .conn-clear {
+      background: rgba(255,255,255,0.12); border: none; color: white;
+      border-radius: 10px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+
+    .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 9px; }
     .metric-box {
       background: rgba(30, 41, 59, 0.7); border: 1px solid var(--border);
-      border-radius: 14px; padding: 9px 10px;
+      border-radius: 14px; padding: 8px 10px;
     }
     .metric-label { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
-    .metric-val { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .metric-val { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .alert-box {
       background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4);
-      border-radius: 14px; padding: 9px 12px; font-size: 12.5px; line-height: 1.35;
-      color: #fde68a; display: flex; gap: 9px; align-items: flex-start; margin-bottom: 8px;
+      border-radius: 14px; padding: 9px 12px; font-size: 12px; line-height: 1.35;
+      color: #fde68a; display: flex; gap: 9px; align-items: flex-start; margin-bottom: 6px;
     }
     .alert-box.safe {
       background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); color: #a7f3d0;
@@ -123,7 +144,6 @@
       background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.45); color: #fecaca;
     }
 
-    /* Timeline des arrêts */
     .stops-container {
       overflow-y: auto; margin-top: 6px; padding-top: 8px;
       border-top: 1px solid rgba(148,163,184,0.16);
@@ -135,12 +155,14 @@
       padding: 7px 4px; font-size: 13px; border-bottom: 1px solid rgba(148,163,184,0.08);
     }
     .stop-row.passed { opacity: 0.45; }
+    .stop-row.transfer { background: rgba(168, 85, 247, 0.14); border-radius: 8px; padding: 7px 8px; }
     .stop-left { display: flex; align-items: center; gap: 10px; }
     .stop-dot {
       width: 9px; height: 9px; border-radius: 50%; background: var(--blue); border: 2px solid #0f172a;
     }
     .stop-row.passed .stop-dot { background: var(--muted); }
     .stop-row.next .stop-dot { background: var(--green); box-shadow: 0 0 8px var(--green); width: 11px; height: 11px; }
+    .stop-row.transfer .stop-dot { background: var(--purple); box-shadow: 0 0 8px var(--purple); }
     .stop-time { font-weight: 700; font-variant-numeric: tabular-nums; }
 
     .modal {
@@ -163,7 +185,6 @@
     .btn-primary { background: var(--blue); color: white; }
     .btn-secondary { background: rgba(255,255,255,0.1); color: white; }
 
-    /* Pastilles avec flèche directionnelle */
     .train-marker-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
     .heading-arrow {
       position: absolute; top: -6px; width: 0; height: 0;
@@ -178,6 +199,7 @@
     }
     .train-marker.ter { background: #0284c7; }
     .train-marker.me { background: var(--green); width: 34px; height: 34px; font-size: 11px; box-shadow: 0 0 14px rgba(16,185,129,0.9); }
+    .train-marker.conn { background: var(--purple); width: 32px; height: 32px; font-size: 10px; box-shadow: 0 0 14px rgba(168,85,247,0.9); }
     .train-marker.delayed { background: var(--red); }
   </style>
 </head>
@@ -195,7 +217,10 @@
       </div>
     </div>
     <div class="search-wrap">
-      <input type="search" id="search-input" class="search-input" placeholder="Rechercher un n° de train ou une gare (ex: Rennes, 8541)..." oninput="onSearchInput()" />
+      <div class="search-box-row">
+        <button class="mode-pill" id="search-mode-btn" onclick="toggleSearchMode()">Train 1</button>
+        <input type="search" id="search-input" class="search-input" placeholder="Choisir mon train (n° ou gare)..." oninput="onSearchInput()" />
+      </div>
       <div class="search-results" id="search-results"></div>
     </div>
   </div>
@@ -208,10 +233,17 @@
       <div class="train-header">
         <div>
           <div class="train-title" id="ui-train-id">Chargement...</div>
-          <div class="train-sub" id="ui-route">Recherche des trains en circulation · Touchez pour voir les arrêts</div>
+          <div class="train-sub" id="ui-route">Touchez pour dérouler les arrêts</div>
         </div>
         <span class="badge ok" id="ui-status-badge">--</span>
       </div>
+    </div>
+
+    <div class="conn-banner" id="ui-conn-banner">
+      <div class="conn-info" id="ui-conn-banner-text">
+        🔄 <strong>Aucune correspondance liée :</strong> touchez le bouton <b>Train 1</b> en haut pour choisir votre 2e train.
+      </div>
+      <button class="conn-clear" id="ui-conn-clear-btn" style="display:none;" onclick="clearConnection()">Retirer</button>
     </div>
 
     <div class="metrics-grid">
@@ -247,8 +279,8 @@
       <h3>Paramètres du trajet</h3>
       <label>URL du Worker Cloudflare</label>
       <input type="url" id="worker-url" class="input-field" placeholder="https://railpulse-worker.sebnoel.workers.dev" />
-      <label>Marge de correspondance à l'arrivée (minutes)</label>
-      <input type="number" id="conn-buffer" class="input-field" min="2" max="120" value="15" />
+      <label>Temps de marche minimum en gare (minutes)</label>
+      <input type="number" id="min-transfer-walk" class="input-field" min="2" max="45" value="6" />
       <div class="btn-row">
         <button class="btn btn-secondary" onclick="closeSettings()">Annuler</button>
         <button class="btn btn-primary" onclick="saveSettings()">Enregistrer</button>
@@ -291,6 +323,8 @@
 
     let currentTrains = [];
     let selectedTrainId = localStorage.getItem('railpulse_selected_train') || null;
+    let connTrainId = localStorage.getItem('railpulse_conn_train') || null;
+    let searchTarget = 'primary'; // 'primary' ou 'connection'
     const markers = {};
 
     map.on('zoomend', () => {
@@ -299,6 +333,29 @@
 
     function toggleSheet() {
       document.getElementById('sheet').classList.toggle('expanded');
+    }
+
+    function toggleSearchMode() {
+      const btn = document.getElementById('search-mode-btn');
+      const input = document.getElementById('search-input');
+      if (searchTarget === 'primary') {
+        searchTarget = 'connection';
+        btn.textContent = 'Train 2';
+        btn.classList.add('conn-mode');
+        input.placeholder = 'Choisir le train de correspondance...';
+      } else {
+        searchTarget = 'primary';
+        btn.textContent = 'Train 1';
+        btn.classList.remove('conn-mode');
+        input.placeholder = 'Choisir mon train (n° ou gare)...';
+      }
+      onSearchInput();
+    }
+
+    function clearConnection() {
+      connTrainId = null;
+      localStorage.removeItem('railpulse_conn_train');
+      renderTrains(currentTrains);
     }
 
     function snapToRail(lng, lat) {
@@ -327,8 +384,7 @@
       return minDist < 35 ? [bestCoord[1], bestCoord[0]] : [lat, lng];
     }
 
-    function drawSelectedRoute(train) {
-      routeLayerGroup.clearLayers();
+    function drawTrainPolyline(train, activeColor, transferStationName) {
       if (!train || !Array.isArray(train.stops) || train.stops.length < 2) return;
 
       const snappedStops = train.stops.map(s => {
@@ -349,34 +405,44 @@
           upcomingCoords.push([st.sLat, st.sLng]);
         }
 
+        const isTransfer = transferStationName && st.name === transferStationName;
         const isOriginOrDest = idx === 0 || idx === snappedStops.length - 1;
         L.circleMarker([st.sLat, st.sLng], {
-          radius: isOriginOrDest ? 6 : 4,
+          radius: isTransfer ? 8 : (isOriginOrDest ? 6 : 4),
           color: '#ffffff',
-          weight: 1.5,
-          fillColor: st.passed ? '#64748b' : '#10b981',
+          weight: isTransfer ? 2.5 : 1.5,
+          fillColor: isTransfer ? '#a855f7' : (st.passed ? '#64748b' : activeColor),
           fillOpacity: 1
         })
-        .bindTooltip(`${st.name} (${st.time}${st.delayMin > 0 ? ' +' + st.delayMin + 'm' : ''})`, { direction: 'top' })
+        .bindTooltip(`${isTransfer ? '🔄 Correspondance : ' : ''}${st.name} (${st.time}${st.delayMin > 0 ? ' +' + st.delayMin + 'm' : ''})`, { direction: 'top' })
         .addTo(routeLayerGroup);
       });
 
       if (passedCoords.length >= 2) {
-        L.polyline(passedCoords, { color: '#64748b', weight: 4, opacity: 0.7 }).addTo(routeLayerGroup);
+        L.polyline(passedCoords, { color: '#64748b', weight: 3.5, opacity: 0.65 }).addTo(routeLayerGroup);
       }
       if (upcomingCoords.length >= 2) {
-        L.polyline(upcomingCoords, { color: '#10b981', weight: 4.5, opacity: 0.95 }).addTo(routeLayerGroup);
+        L.polyline(upcomingCoords, { color: activeColor, weight: 4.5, opacity: 0.92 }).addTo(routeLayerGroup);
       }
     }
 
     function selectTrain(trainId, shouldFly = true) {
-      selectedTrainId = trainId;
-      localStorage.setItem('railpulse_selected_train', trainId);
+      if (searchTarget === 'connection') {
+        connTrainId = trainId;
+        localStorage.setItem('railpulse_conn_train', trainId);
+        // Repasse automatiquement sur Train 1 après sélection
+        toggleSearchMode();
+      } else {
+        selectedTrainId = trainId;
+        localStorage.setItem('railpulse_selected_train', trainId);
+      }
+
       document.getElementById('search-results').classList.remove('open');
       document.getElementById('search-input').value = '';
       renderTrains(currentTrains);
+
       if (shouldFly && markers[trainId]) {
-        map.flyTo(markers[trainId].getLatLng(), Math.max(map.getZoom(), 9), { duration: 0.8 });
+        map.flyTo(markers[trainId].getLatLng(), Math.max(map.getZoom(), 8), { duration: 0.8 });
       }
     }
 
@@ -394,27 +460,50 @@
         return;
       }
 
-      const matches = currentTrains.filter(t =>
+      // Si on choisit le Train 2 et que Train 1 est sélectionné, on priorise les trains passant par une gare du Train 1
+      const primaryTrain = currentTrains.find(t => t.id === selectedTrainId);
+      const primaryStopNames = new Set((primaryTrain?.stops || []).map(s => s.name));
+
+      let matches = currentTrains.filter(t =>
         t.id.toLowerCase().includes(q) ||
         (t.origin && t.origin.toLowerCase().includes(q)) ||
         (t.destination && t.destination.toLowerCase().includes(q)) ||
         (t.stops && t.stops.some(s => s.name.toLowerCase().includes(q)))
-      ).slice(0, 15);
+      );
+
+      if (searchTarget === 'connection' && primaryStopNames.size > 0) {
+        matches.sort((a, b) => {
+          const aMatch = (a.stops || []).some(s => primaryStopNames.has(s.name)) ? 1 : 0;
+          const bMatch = (b.stops || []).some(s => primaryStopNames.has(s.name)) ? 1 : 0;
+          return bMatch - aMatch;
+        });
+      }
+
+      matches = matches.slice(0, 15);
 
       if (matches.length === 0) {
         resultsBox.innerHTML = `<div class="search-item"><div class="search-item-sub">Aucun train actif trouvé pour "${q}"</div></div>`;
       } else {
-        resultsBox.innerHTML = matches.map(t => `
-          <div class="search-item" onclick="selectTrain('${t.id}', true)">
-            <div>
-              <div class="search-item-title">${t.id} · ${t.origin} → ${t.destination}</div>
-              <div class="search-item-sub">Prochain arrêt : ${t.nextStop} (${t.eta})</div>
+        resultsBox.innerHTML = matches.map(t => {
+          const sharedStop = (searchTarget === 'connection' && primaryStopNames.size > 0)
+            ? (t.stops || []).find(s => primaryStopNames.has(s.name))
+            : null;
+          const subLine = sharedStop
+            ? `🔄 Correspondance possible à ${sharedStop.name} (${sharedStop.time})`
+            : `Prochain arrêt : ${t.nextStop} (${t.eta})`;
+
+          return `
+            <div class="search-item" onclick="selectTrain('${t.id}', true)">
+              <div>
+                <div class="search-item-title">${t.id} · ${t.origin} → ${t.destination}</div>
+                <div class="search-item-sub">${subLine}</div>
+              </div>
+              <span class="badge ${t.delayMin > 10 ? 'danger' : (t.delayMin > 0 ? 'warn' : 'ok')}">
+                ${t.delayMin > 0 ? '+' + t.delayMin + 'm' : 'OK'}
+              </span>
             </div>
-            <span class="badge ${t.delayMin > 10 ? 'danger' : (t.delayMin > 0 ? 'warn' : 'ok')}">
-              ${t.delayMin > 0 ? '+' + t.delayMin + 'm' : 'OK'}
-            </span>
-          </div>
-        `).join('');
+          `;
+        }).join('');
       }
       resultsBox.classList.add('open');
     }
@@ -424,6 +513,71 @@
       return d > 180 ? 360 - d : d;
     }
 
+    function evaluateConnection(myTrain, connTrain, addedRiskMin) {
+      const bannerText = document.getElementById('ui-conn-banner-text');
+      const clearBtn = document.getElementById('ui-conn-clear-btn');
+      const connEl = document.getElementById('ui-conn');
+      const minWalk = parseInt(localStorage.getItem('railpulse_min_walk') || '6', 10);
+
+      if (!connTrain) {
+        clearBtn.style.display = 'none';
+        bannerText.innerHTML = `🔄 <strong>Aucune correspondance liée :</strong> touchez <b>Train 1</b> en haut pour passer en mode <b>Train 2</b> et lier votre correspondance.`;
+        const fallbackBuffer = 15 - ((myTrain.delayMin || 0) + addedRiskMin);
+        connEl.style.color = fallbackBuffer >= 8 ? 'var(--green)' : (fallbackBuffer > 0 ? 'var(--amber)' : 'var(--red)');
+        connEl.textContent = fallbackBuffer > 0 ? `Est. (${fallbackBuffer}m)` : `Risquée`;
+        return null;
+      }
+
+      clearBtn.style.display = 'inline-block';
+
+      // Recherche de la gare commune entre Train 1 et Train 2
+      const myStops = myTrain.stops || [];
+      const connStops = connTrain.stops || [];
+      let transferStopMy = null;
+      let transferStopConn = null;
+
+      for (const s1 of myStops) {
+        const match = connStops.find(s2 => s2.name === s1.name);
+        if (match) {
+          transferStopMy = s1;
+          transferStopConn = match;
+          break;
+        }
+      }
+
+      if (!transferStopMy || !transferStopConn) {
+        bannerText.innerHTML = `⚠️ <strong>${connTrain.id}</strong> (${connTrain.origin} → ${connTrain.destination}) : aucune gare commune détectée avec <b>${myTrain.id}</b>.`;
+        connEl.style.color = 'var(--amber)';
+        connEl.textContent = 'Gare inconnue';
+        return null;
+      }
+
+      // Calcul de l'écart réel en minutes à la gare de correspondance
+      // ts inclut déjà le retard temps réel GTFS-RT de chaque train ; on ajoute le risque détecté devant Train 1
+      const arrivalMyTs = transferStopMy.ts + (addedRiskMin * 60);
+      const departureConnTs = transferStopConn.ts;
+      const marginMin = Math.round((departureConnTs - arrivalMyTs) / 60);
+
+      const connDelayTag = connTrain.delayMin > 0 ? ` (+${connTrain.delayMin}m retard)` : '';
+      bannerText.innerHTML = `🔄 Correspondance à <strong>${transferStopMy.name}</strong> vers <strong>${connTrain.id}</strong> : arrivée <b>${transferStopMy.time}</b> → départ <b>${transferStopConn.time}</b>${connDelayTag}.`;
+
+      if (marginMin >= minWalk + 5) {
+        connEl.style.color = 'var(--green)';
+        connEl.textContent = `Garantie (${marginMin}m)`;
+      } else if (marginMin >= minWalk) {
+        connEl.style.color = 'var(--amber)';
+        connEl.textContent = `Serrée (${marginMin}m)`;
+      } else if (marginMin >= 0) {
+        connEl.style.color = 'var(--red)';
+        connEl.textContent = `Critique (${marginMin}m)`;
+      } else {
+        connEl.style.color = 'var(--red)';
+        connEl.textContent = `Manquée (${marginMin}m)`;
+      }
+
+      return transferStopMy.name;
+    }
+
     function analyzeJourney(trains) {
       if (!trains || trains.length === 0) return;
       let myTrain = trains.find(t => t.id === selectedTrainId);
@@ -431,16 +585,15 @@
         myTrain = trains[0];
         selectedTrainId = myTrain.id;
       }
+      const connTrain = connTrainId ? trains.find(t => t.id === connTrainId) : null;
 
-      drawSelectedRoute(myTrain);
-
-      // Conflit directionnel : uniquement les trains devant nous (cap aligné < 45° et situé devant)
+      // Conflit directionnel devant Train 1
       let conflictTrain = null;
       let minDistKm = Infinity;
       const myPt = turf.point([myTrain.lng, myTrain.lat]);
 
       for (const other of trains) {
-        if (other.id === myTrain.id) continue;
+        if (other.id === myTrain.id || (connTrain && other.id === connTrain.id)) continue;
         if (other.delayMin <= 5 && other.speedKmh >= 120) continue;
 
         const dist = turf.distance(myPt, turf.point([other.lng, other.lat]), { units: 'kilometers' });
@@ -456,7 +609,6 @@
         }
       }
 
-      // Affichage alerte officielle SNCF (ServiceAlerts) si présente
       const officialBox = document.getElementById('ui-official-box');
       if (myTrain.officialAlert) {
         officialBox.style.display = 'flex';
@@ -472,10 +624,18 @@
       if (conflictTrain) {
         addedRiskMin = Math.max(3, Math.round((40 - minDistKm) * 0.25));
         riskBox.className = 'alert-box';
-        riskText.innerHTML = `<strong>Rame ralentie devant vous (${Math.round(minDistKm)} km) :</strong> Le train <b>${conflictTrain.id}</b> (${conflictTrain.destination}) circule dans le même sens avec +${conflictTrain.delayMin} min.`;
+        riskText.innerHTML = `<strong>Rame ralentie devant vous (${Math.round(minDistKm)} km) :</strong> Le train <b>${conflictTrain.id}</b> circule dans le même sens avec +${conflictTrain.delayMin} min.`;
       } else {
         riskBox.className = 'alert-box safe';
         riskText.innerHTML = `Voie libre devant votre rame dans votre sens de circulation.`;
+      }
+
+      // Évaluation de la correspondance réelle et tracé des deux itinéraires
+      const transferStationName = evaluateConnection(myTrain, connTrain, addedRiskMin);
+      routeLayerGroup.clearLayers();
+      drawTrainPolyline(myTrain, '#10b981', transferStationName);
+      if (connTrain) {
+        drawTrainPolyline(connTrain, '#a855f7', transferStationName);
       }
 
       const totalDelay = (myTrain.delayMin || 0) + addedRiskMin;
@@ -493,38 +653,28 @@
       document.getElementById('ui-next-stop').textContent = myTrain.nextStop || "--";
       document.getElementById('ui-eta').textContent = myTrain.eta || "--:--";
 
-      const userBuffer = parseInt(localStorage.getItem('railpulse_conn_buffer') || '15', 10);
-      const remainingBuffer = userBuffer - totalDelay;
-      const connEl = document.getElementById('ui-conn');
-      if (remainingBuffer >= 8) {
-        connEl.style.color = 'var(--green)';
-        connEl.textContent = `Garantie (${remainingBuffer}m)`;
-      } else if (remainingBuffer > 0) {
-        connEl.style.color = 'var(--amber)';
-        connEl.textContent = `Serrée (${remainingBuffer}m)`;
-      } else {
-        connEl.style.color = 'var(--red)';
-        connEl.textContent = `Compromise`;
-      }
-
-      // Remplissage de la timeline déroulante des arrêts
+      // Chronologie déroulante des arrêts du Train 1 (avec mise en évidence de la gare de correspondance)
       const stopsListEl = document.getElementById('ui-stops-list');
       if (Array.isArray(myTrain.stops)) {
         let nextMarked = false;
         stopsListEl.innerHTML = myTrain.stops.map(st => {
+          const isTransfer = transferStationName && st.name === transferStationName;
           let rowClass = 'stop-row';
-          if (st.passed) {
+          if (isTransfer) {
+            rowClass += ' transfer';
+          } else if (st.passed) {
             rowClass += ' passed';
           } else if (!nextMarked) {
             rowClass += ' next';
             nextMarked = true;
           }
           const delayTag = st.delayMin > 0 ? `<span style="color:var(--amber); font-size:11px; margin-left:6px;">+${st.delayMin}m</span>` : '';
+          const transferTag = isTransfer ? ` <span style="color:var(--purple); font-size:11px; font-weight:700;">(Corresp. ${connTrain.id})</span>` : '';
           return `
             <div class="${rowClass}">
               <div class="stop-left">
                 <span class="stop-dot"></span>
-                <span>${st.name}</span>
+                <span>${st.name}${transferTag}</span>
               </div>
               <div>
                 <span class="stop-time">${st.time}</span>${delayTag}
@@ -541,14 +691,14 @@
 
       trains.forEach(t => {
         const isMe = (t.id === selectedTrainId);
-        // Filtrage intelligent au zoom : en vue nationale (zoom < 8), on masque les TER à l'heure pour la lisibilité
-        if (!isMe && zoom < 8 && t.type === 'TER' && t.delayMin === 0) return;
+        const isConn = (t.id === connTrainId);
+        if (!isMe && !isConn && zoom < 8 && t.type === 'TER' && t.delayMin === 0) return;
 
         visibleIds.add(t.id);
         const [sLat, sLng] = snapToRail(t.lng, t.lat);
         const isTER = t.type === 'TER';
-        const cls = isMe ? 'train-marker me' : (t.delayMin > 5 ? 'train-marker delayed' : (isTER ? 'train-marker ter' : 'train-marker'));
-        const label = isMe ? 'MOI' : (t.number ? t.number.slice(-2) : 'TR');
+        const cls = isMe ? 'train-marker me' : (isConn ? 'train-marker conn' : (t.delayMin > 5 ? 'train-marker delayed' : (isTER ? 'train-marker ter' : 'train-marker')));
+        const label = isMe ? 'MOI' : (isConn ? 'COR' : (t.number ? t.number.slice(-2) : 'TR'));
         const rot = t.bearing || 0;
 
         const html = `
@@ -557,7 +707,7 @@
             <div class="${cls}" style="transform: rotate(-${rot}deg);">${label}</div>
           </div>
         `;
-        const icon = L.divIcon({ className: '', html, iconSize: isMe ? [34, 34] : [26, 26] });
+        const icon = L.divIcon({ className: '', html, iconSize: (isMe || isConn) ? [34, 34] : [26, 26] });
 
         if (!markers[t.id]) {
           const m = L.marker([sLat, sLng], { icon }).addTo(map);
@@ -602,7 +752,7 @@
 
     function openSettings() {
       document.getElementById('worker-url').value = localStorage.getItem('railpulse_worker_url') || DEFAULT_WORKER;
-      document.getElementById('conn-buffer').value = localStorage.getItem('railpulse_conn_buffer') || '15';
+      document.getElementById('min-transfer-walk').value = localStorage.getItem('railpulse_min_walk') || '6';
       document.getElementById('settings-modal').classList.add('open');
     }
     function closeSettings() {
@@ -610,9 +760,9 @@
     }
     function saveSettings() {
       const url = document.getElementById('worker-url').value.trim();
-      const buf = document.getElementById('conn-buffer').value.trim();
+      const walk = document.getElementById('min-transfer-walk').value.trim();
       if (url) localStorage.setItem('railpulse_worker_url', url);
-      if (buf) localStorage.setItem('railpulse_conn_buffer', buf);
+      if (walk) localStorage.setItem('railpulse_min_walk', walk);
       closeSettings();
       refreshData();
     }
