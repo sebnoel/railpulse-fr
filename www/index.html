@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>RailPulse FR - Réseau Réel</title>
+  <title>RailPulse FR</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
@@ -178,67 +178,76 @@
   </div>
 
   <script>
-    // 1. Tracés haute précision des grands corridors LGV français (waypoints géographiques réels)
     const RAIL_LINES = {
       "LGV-ATL": {
         name: "LGV Atlantique & SEA (Paris - Bordeaux)",
         coords: [
-          [2.3205, 48.8414], [2.2830, 48.8050], [2.2560, 48.7250], // Sortie Montparnasse / Massy TGV
-          [1.8600, 48.5500], [1.4833, 48.4439], [1.1050, 48.1320], // Chartres / Courtalain / Vendôme TGV
-          [0.8650, 47.6100], [0.7200, 47.3941], [0.5800, 47.0500], // Tours / Saint-Pierre-des-Corps
-          [0.3404, 46.5802], [0.2200, 46.1200], [0.1562, 45.6484], // Poitiers / Angoulême
-          [-0.2500, 45.1500], [-0.5200, 44.8900], [-0.5567, 44.8258] // Libourne / Bordeaux St-Jean
+          [2.3205, 48.8414], [2.2830, 48.8050], [2.2560, 48.7250],
+          [1.8600, 48.5500], [1.4833, 48.4439], [1.1050, 48.1320],
+          [0.8650, 47.6100], [0.7200, 47.3941], [0.5800, 47.0500],
+          [0.3404, 46.5802], [0.2200, 46.1200], [0.1562, 45.6484],
+          [-0.2500, 45.1500], [-0.5200, 44.8900], [-0.5567, 44.8258]
         ]
       },
       "LGV-SE": {
         name: "LGV Sud-Est (Paris - Lyon)",
         coords: [
-          [2.3744, 48.8443], [2.5600, 48.6200], [2.9500, 48.3500], // Paris Gare de Lyon / Lieusaint
-          [3.5700, 47.7982], [3.9800, 47.3200], [4.3872, 46.7833], // Vergigny / Le Creusot TGV
-          [4.7833, 46.3069], [4.8200, 45.9800], [4.8594, 45.7606]  // Mâcon Loché TGV / Lyon Part-Dieu
+          [2.3744, 48.8443], [2.5600, 48.6200], [2.9500, 48.3500],
+          [3.5700, 47.7982], [3.9800, 47.3200], [4.3872, 46.7833],
+          [4.7833, 46.3069], [4.8200, 45.9800], [4.8594, 45.7606]
         ]
       },
       "LGV-NORD": {
         name: "LGV Nord (Paris - Lille)",
         coords: [
-          [2.3553, 48.8809], [2.5500, 49.0040], [2.7100, 49.4200], // Paris Nord / CDG / Compiègne
-          [2.8200, 49.8700], [2.9100, 50.2900], [3.0757, 50.6388]  // TGV Haute-Picardie / Arras / Lille Flandres
+          [2.3553, 48.8809], [2.5500, 49.0040], [2.7100, 49.4200],
+          [2.8200, 49.8700], [2.9100, 50.2900], [3.0757, 50.6388]
         ]
       },
       "LGV-EST": {
         name: "LGV Est Européenne (Paris - Strasbourg)",
         coords: [
-          [2.3590, 48.8768], [2.9500, 48.9500], [4.0300, 49.2100], // Paris Est / Champagne-Ardenne TGV
-          [5.1500, 48.9800], [6.0700, 48.9500], [7.0500, 48.7500], // Meuse TGV / Lorraine TGV / Saverne
-          [7.7344, 48.5851] // Strasbourg
+          [2.3590, 48.8768], [2.9500, 48.9500], [4.0300, 49.2100],
+          [5.1500, 48.9800], [6.0700, 48.9500], [7.0500, 48.7500],
+          [7.7344, 48.5851]
         ]
       }
     };
 
-    // 2. Initialisation de la carte sombre + Calque officiel OpenRailwayMap
     const map = L.map('map', { zoomControl: false }).setView([46.8, 2.2], 6);
-    
-    // Fond de carte géographique sombre (OpenStreetMap inversé)
+
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
       className: 'dark-osm-tiles',
       maxZoom: 18
     }).addTo(map);
 
-    // Calque officiel OpenRailwayMap (affiche tout le réseau ferré français réel)
-    fetch('rfn.geojson').then(r => r.json()).then(data => { L.geoJSON(data, { style: f => ({ color: (f.properties.type_ligne || '').includes('grande vitesse') ? '#f97316' : '#38bdf8', weight: (f.properties.type_ligne || '').includes('grande vitesse') ? 3 : 1.5, opacity: 0.85 }) }).addTo(map); });
-      attribution: '&copy; OpenRailwayMap',
-      maxZoom: 18,
-      opacity: 0.85
-    }).addTo(map);
+    // Chargement du tracé officiel SNCF Réseau (GeoJSON local)
+    fetch('rfn.geojson')
+      .then(r => r.json())
+      .then(data => {
+        if (data && data.features && data.features.length > 0) {
+          L.geoJSON(data, {
+            style: function(feature) {
+              const type = (feature.properties && feature.properties.type_ligne) || '';
+              const isLGV = type.toLowerCase().includes('grande vitesse');
+              return {
+                color: isLGV ? '#f97316' : '#38bdf8',
+                weight: isLGV ? 3 : 1.5,
+                opacity: 0.85
+              };
+            }
+          }).addTo(map);
+        }
+      })
+      .catch(err => console.warn('GeoJSON RFN non chargé:', err));
 
-    // Surbrillance légère des corridors actifs suivis par le moteur d'interpolation
+    // Tracés de secours des corridors actifs
     Object.values(RAIL_LINES).forEach(line => {
       const latLngs = line.coords.map(c => [c[1], c[0]]);
-      L.polyline(latLngs, { color: '#3b82f6', weight: 3, opacity: 0.35 }).addTo(map);
+      L.polyline(latLngs, { color: '#f97316', weight: 2.5, opacity: 0.45, dashArray: '4,6' }).addTo(map);
     });
 
-    // 3. Données de simulation
     let simTrains = [
       { id: "TGV-8541", isMe: true, line: "LGV-ATL", progress: 0.38, speedKmh: 298, delayMin: 0, nextStop: "Bordeaux St-Jean", eta: "14:22", connBufferMin: 18 },
       { id: "TGV-8539", isMe: false, line: "LGV-ATL", progress: 0.44, speedKmh: 110, delayMin: 16, incident: "Ralentissement signalisation", nextStop: "Bordeaux St-Jean", eta: "14:16" },
