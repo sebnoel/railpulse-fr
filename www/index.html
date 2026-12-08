@@ -28,7 +28,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     }
     #map { position: absolute; inset: 0; z-index: 1; background: #090d16; }
-    .dark-osm-tiles { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%); }
+    .dark-osm-tiles { filter: invert(100%) hue-rotate(180deg) brightness(55%) contrast(85%) grayscale(80%); }
 
     .top-bar {
       position: absolute; top: 0; left: 0; right: 0; z-index: 10;
@@ -226,7 +226,7 @@
     }).addTo(map);
 
     // Calque officiel OpenRailwayMap (affiche tout le réseau ferré français réel)
-    L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+    fetch('rfn.geojson').then(r => r.json()).then(data => { L.geoJSON(data, { style: f => ({ color: (f.properties.type_ligne || '').includes('grande vitesse') ? '#f97316' : '#38bdf8', weight: (f.properties.type_ligne || '').includes('grande vitesse') ? 3 : 1.5, opacity: 0.85 }) }).addTo(map); });
       attribution: '&copy; OpenRailwayMap',
       maxZoom: 18,
       opacity: 0.85
