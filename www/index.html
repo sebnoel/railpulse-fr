@@ -299,6 +299,192 @@
     }).addTo(map);
 
     let rfnLines = [];
+
+    // --- MOTEUR DE ROUTAGE FERROVIAIRE TOPOLOGIQUE (A*) SUR RFN.GEOJSON ---
+    let railGraph = null;
+    const routePathCache = new Map();
+
+    function buildRailGraph(features) {
+      const nodes = [];
+      const adj = [];
+      const grid = new Map();
+      const CELL = 0.005; // ~500m pour l'indexation spatiale rapide des jonctions
+
+      function getOrCreateNode(lng, lat) {
+        const gx = Math.floor(lng / CELL);
+        const gy = Math.floor(lat / CELL);
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const bucket = grid.get((gx + dx) + ',' + (gy + dy));
+            if (!bucket) continue;
+            for (let k = 0; k < bucket.length; k++) {
+              const id = bucket[k];
+              const n = nodes[id];
+              if (Math.abs(n[0] - lng) < 0.002 && Math.abs(n[1] - lat) < 0.0015) {
+                return id;
+              }
+            }
+          }
+        }
+        const id = nodes.length;
+        nodes.push([lng, lat]);
+        adj.push([]);
+        const key = gx + ',' + gy;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(id);
+        return id;
+      }
+
+      function haversineKm(c1, c2) {
+        const dLat = (c2[1] - c1[1]) * 111.32;
+        const dLng = (c2[0] - c1[0]) * 111.32 * Math.cos(((c1[1] + c2[1]) * 0.5) * Math.PI / 180);
+        return Math.sqrt(dLat * dLat + dLng * dLng);
+      }
+
+      features.forEach(f => {
+        if (!f.geometry) return;
+        const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates]
+                    : (f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
+        const type = (f.properties && f.properties.type_ligne) || '';
+        // Légère préférence pour les lignes principales/LGV
+        const weightFactor = type.toLowerCase().includes('grande vitesse') ? 0.85 : 1.0;
+
+        lines.forEach(coords => {
+          if (!coords || coords.length < 2) return;
+          // Sous-échantillonnage léger pour garder un graphe ultra-rapide sur iPhone
+          const step = coords.length > 40 ? 3 : (coords.length > 15 ? 2 : 1);
+          let prevId = getOrCreateNode(coords[0][0], coords[0][1]);
+          for (let i = step; i < coords.length; i += step) {
+            const c = coords[i];
+            const currId = getOrCreateNode(c[0], c[1]);
+            if (currId !== prevId) {
+              const dist = haversineKm(nodes[prevId], nodes[currId]) * weightFactor;
+              adj[prevId].push({ to: currId, w: dist });
+              adj[currId].push({ to: prevId, w: dist });
+              prevId = currId;
+            }
+          }
+          const last = coords[coords.length - 1];
+          const lastId = getOrCreateNode(last[0], last[1]);
+          if (lastId !== prevId) {
+            const dist = haversineKm(nodes[prevId], nodes[lastId]) * weightFactor;
+            adj[prevId].push({ to: lastId, w: dist });
+            adj[lastId].push({ to: prevId, w: dist });
+          }
+        });
+      });
+
+      return { nodes, adj, haversineKm };
+    }
+
+    function findNearestGraphNode(lng, lat) {
+      if (!railGraph) return -1;
+      let bestId = -1;
+      let bestDist = Infinity;
+      const target = [lng, lat];
+      for (let i = 0; i < railGraph.nodes.length; i++) {
+        const n = railGraph.nodes[i];
+        if (Math.abs(n[0] - lng) > 0.25 || Math.abs(n[1] - lat) > 0.2) continue;
+        const d = railGraph.haversineKm(n, target);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = i;
+        }
+      }
+      return bestDist < 15 ? bestId : -1;
+    }
+
+    function computeRailSegment(lat1, lng1, lat2, lng2) {
+      const cacheKey = lat1.toFixed(4) + ',' + lng1.toFixed(4) + '->' + lat2.toFixed(4) + ',' + lng2.toFixed(4);
+      if (routePathCache.has(cacheKey)) return routePathCache.get(cacheKey);
+
+      const fallback = [[lat1, lng1], [lat2, lng2]];
+      if (!railGraph) return fallback;
+
+      const startId = findNearestGraphNode(lng1, lat1);
+      const endId = findNearestGraphNode(lng2, lat2);
+      if (startId === -1 || endId === -1 || startId === endId) {
+        routePathCache.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      const nCount = railGraph.nodes.length;
+      const gScore = new Float32Array(nCount).fill(Infinity);
+      const cameFrom = new Int32Array(nCount).fill(-1);
+      const closed = new Uint8Array(nCount);
+
+      gScore[startId] = 0;
+      const open = [{ id: startId, f: railGraph.haversineKm(railGraph.nodes[startId], railGraph.nodes[endId]) }];
+      let iterations = 0;
+
+      while (open.length > 0 && iterations < 12000) {
+        iterations++;
+        let bestIdx = 0;
+        for (let i = 1; i < open.length; i++) {
+          if (open[i].f < open[bestIdx].f) bestIdx = i;
+        }
+        const current = open[bestIdx].id;
+        open[bestIdx] = open[open.length - 1];
+        open.pop();
+
+        if (current === endId) {
+          const path = [];
+          let curr = endId;
+          while (curr !== -1) {
+            const c = railGraph.nodes[curr];
+            path.push([c[1], c[0]]);
+            curr = cameFrom[curr];
+          }
+          path.reverse();
+          routePathCache.set(cacheKey, path);
+          return path;
+        }
+
+        if (closed[current]) continue;
+        closed[current] = 1;
+
+        const neighbors = railGraph.adj[current];
+        for (let i = 0; i < neighbors.length; i++) {
+          const edge = neighbors[i];
+          if (closed[edge.to]) continue;
+          const tentativeG = gScore[current] + edge.w;
+          if (tentativeG < gScore[edge.to]) {
+            cameFrom[edge.to] = current;
+            gScore[edge.to] = tentativeG;
+            const h = railGraph.haversineKm(railGraph.nodes[edge.to], railGraph.nodes[endId]);
+            open.push({ id: edge.to, f: tentativeG + h });
+          }
+        }
+      }
+
+      routePathCache.set(cacheKey, fallback);
+      return fallback;
+    }
+
+    function getExactTrainPositionOnRail(train) {
+      if (!train || !Array.isArray(train.stops) || train.stops.length < 2) {
+        return snapToRail(train.lng, train.lat);
+      }
+      const nowSec = Math.floor(Date.now() / 1000);
+      let nextIdx = train.stops.findIndex(s => !s.passed);
+      if (nextIdx === -1) nextIdx = train.stops.length - 1;
+      const prevIdx = Math.max(0, nextIdx - 1);
+      const prevSt = train.stops[prevIdx];
+      const nextSt = train.stops[nextIdx];
+
+      const path = computeRailSegment(prevSt.lat, prevSt.lng, nextSt.lat, nextSt.lng);
+      if (!path || path.length < 2) return snapToRail(train.lng, train.lat);
+
+      const prog = nextSt.ts > prevSt.ts
+        ? Math.max(0, Math.min(1, (nowSec - prevSt.ts) / (nextSt.ts - prevSt.ts)))
+        : 0.5;
+
+      const line = turf.lineString(path.map(p => [p[1], p[0]]));
+      const totalLen = turf.length(line, { units: 'kilometers' });
+      const alongPt = turf.along(line, totalLen * prog, { units: 'kilometers' });
+      return [alongPt.geometry.coordinates[1], alongPt.geometry.coordinates[0]];
+    }
+
     const routeLayerGroup = L.layerGroup().addTo(map);
 
     fetch('rfn.geojson')
@@ -306,6 +492,7 @@
       .then(data => {
         if (data && data.features && data.features.length > 0) {
           rfnLines = data.features.filter(f => f.geometry && (f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString'));
+          railGraph = buildRailGraph(rfnLines);
           L.geoJSON(data, {
             style: function(feature) {
               const type = (feature.properties && feature.properties.type_ligne) || '';
@@ -392,19 +579,20 @@
         return { ...s, sLat, sLng };
       });
 
-      const passedCoords = [];
-      const upcomingCoords = [];
+      for (let i = 0; i < snappedStops.length - 1; i++) {
+        const stA = snappedStops[i];
+        const stB = snappedStops[i + 1];
+        const segCoords = computeRailSegment(stA.lat, stA.lng, stB.lat, stB.lng);
+        const isPassedSeg = stA.passed && stB.passed;
+
+        L.polyline(segCoords, {
+          color: isPassedSeg ? '#64748b' : activeColor,
+          weight: isPassedSeg ? 3.5 : 4.5,
+          opacity: isPassedSeg ? 0.65 : 0.92
+        }).addTo(routeLayerGroup);
+      }
 
       snappedStops.forEach((st, idx) => {
-        if (st.passed) {
-          passedCoords.push([st.sLat, st.sLng]);
-        } else {
-          if (upcomingCoords.length === 0 && passedCoords.length > 0) {
-            upcomingCoords.push(passedCoords[passedCoords.length - 1]);
-          }
-          upcomingCoords.push([st.sLat, st.sLng]);
-        }
-
         const isTransfer = transferStationName && st.name === transferStationName;
         const isOriginOrDest = idx === 0 || idx === snappedStops.length - 1;
         L.circleMarker([st.sLat, st.sLng], {
@@ -417,13 +605,6 @@
         .bindTooltip(`${isTransfer ? '🔄 Correspondance : ' : ''}${st.name} (${st.time}${st.delayMin > 0 ? ' +' + st.delayMin + 'm' : ''})`, { direction: 'top' })
         .addTo(routeLayerGroup);
       });
-
-      if (passedCoords.length >= 2) {
-        L.polyline(passedCoords, { color: '#64748b', weight: 3.5, opacity: 0.65 }).addTo(routeLayerGroup);
-      }
-      if (upcomingCoords.length >= 2) {
-        L.polyline(upcomingCoords, { color: activeColor, weight: 4.5, opacity: 0.92 }).addTo(routeLayerGroup);
-      }
     }
 
     function selectTrain(trainId, shouldFly = true) {
@@ -695,7 +876,7 @@
         if (!isMe && !isConn && zoom < 8 && t.type === 'TER' && t.delayMin === 0) return;
 
         visibleIds.add(t.id);
-        const [sLat, sLng] = snapToRail(t.lng, t.lat);
+        const [sLat, sLng] = (isMe || isConn) ? getExactTrainPositionOnRail(t) : snapToRail(t.lng, t.lat);
         const isTER = t.type === 'TER';
         const cls = isMe ? 'train-marker me' : (isConn ? 'train-marker conn' : (t.delayMin > 5 ? 'train-marker delayed' : (isTER ? 'train-marker ter' : 'train-marker')));
         const label = isMe ? 'MOI' : (isConn ? 'COR' : (t.number ? t.number.slice(-2) : 'TR'));
