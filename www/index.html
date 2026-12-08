@@ -28,6 +28,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     }
     #map { position: absolute; inset: 0; z-index: 1; background: #090d16; }
+    .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
 
     /* Barre supérieure iOS */
     .top-bar {
@@ -217,7 +218,7 @@
 
     // 2. Initialisation de la carte sombre
     const map = L.map('map', { zoomControl: false }).setView([46.8, 1.8], 6);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap &copy; CARTO',
       maxZoom: 18
     }).addTo(map);
