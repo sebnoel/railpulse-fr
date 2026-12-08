@@ -10,7 +10,7 @@
   <style>
     :root {
       --bg: #0b1120;
-      --card: rgba(15, 23, 42, 0.92);
+      --card: rgba(15, 23, 42, 0.94);
       --border: rgba(148, 163, 184, 0.22);
       --text: #f8fafc;
       --muted: #94a3b8;
@@ -67,7 +67,7 @@
     .search-results {
       position: absolute; top: 44px; left: 0; right: 0;
       background: #0f172a; border: 1px solid var(--border); border-radius: 16px;
-      max-height: 220px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.7);
+      max-height: 230px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.75);
     }
     .search-results.open { display: block; }
     .search-item {
@@ -78,15 +78,21 @@
     .search-item-title { font-size: 13px; font-weight: 700; }
     .search-item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
+    /* Tiroir inférieur extensible */
     .bottom-sheet {
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
-      padding: 14px 16px calc(var(--safe-bottom) + 12px);
-      background: var(--card); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      padding: 12px 16px calc(var(--safe-bottom) + 12px);
+      background: var(--card); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       border-top: 1px solid var(--border); border-radius: 24px 24px 0 0;
-      box-shadow: 0 -10px 30px rgba(0,0,0,0.5);
+      box-shadow: 0 -10px 30px rgba(0,0,0,0.55);
+      transition: max-height 0.3s ease;
+      max-height: 265px;
+      display: flex; flex-direction: column;
     }
+    .bottom-sheet.expanded { max-height: 68vh; }
+    .sheet-drag-zone { cursor: pointer; padding-bottom: 6px; }
     .sheet-handle {
-      width: 36px; height: 4px; background: rgba(255,255,255,0.2);
+      width: 38px; height: 4px; background: rgba(255,255,255,0.28);
       border-radius: 2px; margin: 0 auto 10px;
     }
     .train-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
@@ -106,13 +112,36 @@
     .metric-val { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .alert-box {
-      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35);
-      border-radius: 14px; padding: 10px 12px; font-size: 12.5px; line-height: 1.4;
-      color: #fde68a; display: flex; gap: 10px; align-items: flex-start;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 14px; padding: 9px 12px; font-size: 12.5px; line-height: 1.35;
+      color: #fde68a; display: flex; gap: 9px; align-items: flex-start; margin-bottom: 8px;
     }
     .alert-box.safe {
       background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); color: #a7f3d0;
     }
+    .alert-box.official {
+      background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.45); color: #fecaca;
+    }
+
+    /* Timeline des arrêts */
+    .stops-container {
+      overflow-y: auto; margin-top: 6px; padding-top: 8px;
+      border-top: 1px solid rgba(148,163,184,0.16);
+      display: none;
+    }
+    .bottom-sheet.expanded .stops-container { display: block; }
+    .stop-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 4px; font-size: 13px; border-bottom: 1px solid rgba(148,163,184,0.08);
+    }
+    .stop-row.passed { opacity: 0.45; }
+    .stop-left { display: flex; align-items: center; gap: 10px; }
+    .stop-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: var(--blue); border: 2px solid #0f172a;
+    }
+    .stop-row.passed .stop-dot { background: var(--muted); }
+    .stop-row.next .stop-dot { background: var(--green); box-shadow: 0 0 8px var(--green); width: 11px; height: 11px; }
+    .stop-time { font-weight: 700; font-variant-numeric: tabular-nums; }
 
     .modal {
       position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.75);
@@ -134,15 +163,21 @@
     .btn-primary { background: var(--blue); color: white; }
     .btn-secondary { background: rgba(255,255,255,0.1); color: white; }
 
+    /* Pastilles avec flèche directionnelle */
+    .train-marker-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+    .heading-arrow {
+      position: absolute; top: -6px; width: 0; height: 0;
+      border-left: 5px solid transparent; border-right: 5px solid transparent;
+      border-bottom: 7px solid white;
+    }
     .train-marker {
       display: flex; align-items: center; justify-content: center;
       width: 26px; height: 26px; border-radius: 50%;
       background: var(--blue); border: 2px solid white; color: white;
       font-size: 10px; font-weight: 800; box-shadow: 0 2px 8px rgba(0,0,0,0.65);
-      transition: transform 0.2s;
     }
     .train-marker.ter { background: #0284c7; }
-    .train-marker.me { background: var(--green); width: 34px; height: 34px; font-size: 11px; z-index: 500 !important; box-shadow: 0 0 14px rgba(16,185,129,0.9); }
+    .train-marker.me { background: var(--green); width: 34px; height: 34px; font-size: 11px; box-shadow: 0 0 14px rgba(16,185,129,0.9); }
     .train-marker.delayed { background: var(--red); }
   </style>
 </head>
@@ -168,13 +203,15 @@
   <div id="map"></div>
 
   <div class="bottom-sheet" id="sheet">
-    <div class="sheet-handle"></div>
-    <div class="train-header">
-      <div>
-        <div class="train-title" id="ui-train-id">Chargement...</div>
-        <div class="train-sub" id="ui-route">Recherche des trains en circulation</div>
+    <div class="sheet-drag-zone" onclick="toggleSheet()">
+      <div class="sheet-handle"></div>
+      <div class="train-header">
+        <div>
+          <div class="train-title" id="ui-train-id">Chargement...</div>
+          <div class="train-sub" id="ui-route">Recherche des trains en circulation · Touchez pour voir les arrêts</div>
+        </div>
+        <span class="badge ok" id="ui-status-badge">--</span>
       </div>
-      <span class="badge ok" id="ui-status-badge">--</span>
     </div>
 
     <div class="metrics-grid">
@@ -192,10 +229,17 @@
       </div>
     </div>
 
+    <div class="alert-box official" id="ui-official-box" style="display:none;">
+      <span>📢</span>
+      <div id="ui-official-text"></div>
+    </div>
+
     <div class="alert-box safe" id="ui-risk-box">
       <span>✅</span>
       <div id="ui-risk-text">Analyse de la voie en cours...</div>
     </div>
+
+    <div class="stops-container" id="ui-stops-list"></div>
   </div>
 
   <div class="modal" id="settings-modal">
@@ -223,8 +267,8 @@
     }).addTo(map);
 
     let rfnLines = [];
+    const routeLayerGroup = L.layerGroup().addTo(map);
 
-    // Chargement du tracé officiel SNCF Réseau (GeoJSON complet)
     fetch('rfn.geojson')
       .then(r => r.json())
       .then(data => {
@@ -237,7 +281,7 @@
               return {
                 color: isLGV ? '#f97316' : '#38bdf8',
                 weight: isLGV ? 3 : 1.5,
-                opacity: 0.85
+                opacity: 0.75
               };
             }
           }).addTo(map);
@@ -249,7 +293,14 @@
     let selectedTrainId = localStorage.getItem('railpulse_selected_train') || null;
     const markers = {};
 
-    
+    map.on('zoomend', () => {
+      if (currentTrains.length > 0) renderTrains(currentTrains);
+    });
+
+    function toggleSheet() {
+      document.getElementById('sheet').classList.toggle('expanded');
+    }
+
     function snapToRail(lng, lat) {
       if (!rfnLines || rfnLines.length === 0) return [lat, lng];
       const pt = turf.point([lng, lat]);
@@ -262,7 +313,6 @@
         for (let j = 0; j < lines.length; j++) {
           const coords = lines[j];
           if (!coords || coords.length < 2) continue;
-          // Pré-filtre rapide par boîte englobante (~0.4 degré ≈ 40 km) pour garder 60 FPS
           const first = coords[0];
           if (Math.abs(first[0] - lng) > 0.6 && Math.abs(coords[coords.length - 1][0] - lng) > 0.6) continue;
           if (Math.abs(first[1] - lat) > 0.6 && Math.abs(coords[coords.length - 1][1] - lat) > 0.6) continue;
@@ -274,8 +324,49 @@
           }
         }
       }
-      // On aimante sur le rail si une voie existe dans un rayon de 35 km
       return minDist < 35 ? [bestCoord[1], bestCoord[0]] : [lat, lng];
+    }
+
+    function drawSelectedRoute(train) {
+      routeLayerGroup.clearLayers();
+      if (!train || !Array.isArray(train.stops) || train.stops.length < 2) return;
+
+      const snappedStops = train.stops.map(s => {
+        const [sLat, sLng] = snapToRail(s.lng, s.lat);
+        return { ...s, sLat, sLng };
+      });
+
+      const passedCoords = [];
+      const upcomingCoords = [];
+
+      snappedStops.forEach((st, idx) => {
+        if (st.passed) {
+          passedCoords.push([st.sLat, st.sLng]);
+        } else {
+          if (upcomingCoords.length === 0 && passedCoords.length > 0) {
+            upcomingCoords.push(passedCoords[passedCoords.length - 1]);
+          }
+          upcomingCoords.push([st.sLat, st.sLng]);
+        }
+
+        const isOriginOrDest = idx === 0 || idx === snappedStops.length - 1;
+        L.circleMarker([st.sLat, st.sLng], {
+          radius: isOriginOrDest ? 6 : 4,
+          color: '#ffffff',
+          weight: 1.5,
+          fillColor: st.passed ? '#64748b' : '#10b981',
+          fillOpacity: 1
+        })
+        .bindTooltip(`${st.name} (${st.time}${st.delayMin > 0 ? ' +' + st.delayMin + 'm' : ''})`, { direction: 'top' })
+        .addTo(routeLayerGroup);
+      });
+
+      if (passedCoords.length >= 2) {
+        L.polyline(passedCoords, { color: '#64748b', weight: 4, opacity: 0.7 }).addTo(routeLayerGroup);
+      }
+      if (upcomingCoords.length >= 2) {
+        L.polyline(upcomingCoords, { color: '#10b981', weight: 4.5, opacity: 0.95 }).addTo(routeLayerGroup);
+      }
     }
 
     function selectTrain(trainId, shouldFly = true) {
@@ -285,8 +376,7 @@
       document.getElementById('search-input').value = '';
       renderTrains(currentTrains);
       if (shouldFly && markers[trainId]) {
-        const ll = markers[trainId].getLatLng();
-        map.flyTo(ll, Math.max(map.getZoom(), 9), { duration: 0.8 });
+        map.flyTo(markers[trainId].getLatLng(), Math.max(map.getZoom(), 9), { duration: 0.8 });
       }
     }
 
@@ -308,8 +398,8 @@
         t.id.toLowerCase().includes(q) ||
         (t.origin && t.origin.toLowerCase().includes(q)) ||
         (t.destination && t.destination.toLowerCase().includes(q)) ||
-        (t.nextStop && t.nextStop.toLowerCase().includes(q))
-      ).slice(0, 12);
+        (t.stops && t.stops.some(s => s.name.toLowerCase().includes(q)))
+      ).slice(0, 15);
 
       if (matches.length === 0) {
         resultsBox.innerHTML = `<div class="search-item"><div class="search-item-sub">Aucun train actif trouvé pour "${q}"</div></div>`;
@@ -329,6 +419,11 @@
       resultsBox.classList.add('open');
     }
 
+    function angleDiff(a, b) {
+      const d = Math.abs(a - b) % 360;
+      return d > 180 ? 360 - d : d;
+    }
+
     function analyzeJourney(trains) {
       if (!trains || trains.length === 0) return;
       let myTrain = trains.find(t => t.id === selectedTrainId);
@@ -337,20 +432,37 @@
         selectedTrainId = myTrain.id;
       }
 
-      // Détection de conflit géographique réel : train lent ou en retard à moins de 35 km
+      drawSelectedRoute(myTrain);
+
+      // Conflit directionnel : uniquement les trains devant nous (cap aligné < 45° et situé devant)
       let conflictTrain = null;
       let minDistKm = Infinity;
       const myPt = turf.point([myTrain.lng, myTrain.lat]);
 
       for (const other of trains) {
         if (other.id === myTrain.id) continue;
-        if (other.delayMin > 5 || other.speedKmh < 120) {
-          const dist = turf.distance(myPt, turf.point([other.lng, other.lat]), { units: 'kilometers' });
-          if (dist < 35 && dist < minDistKm) {
-            minDistKm = dist;
-            conflictTrain = other;
-          }
+        if (other.delayMin <= 5 && other.speedKmh >= 120) continue;
+
+        const dist = turf.distance(myPt, turf.point([other.lng, other.lat]), { units: 'kilometers' });
+        if (dist > 40) continue;
+
+        const bearingToOther = (turf.bearing(myPt, turf.point([other.lng, other.lat])) + 360) % 360;
+        const isAhead = angleDiff(myTrain.bearing || 0, bearingToOther) < 40;
+        const sameDirection = angleDiff(myTrain.bearing || 0, other.bearing || 0) < 45;
+
+        if (isAhead && sameDirection && dist < minDistKm) {
+          minDistKm = dist;
+          conflictTrain = other;
         }
+      }
+
+      // Affichage alerte officielle SNCF (ServiceAlerts) si présente
+      const officialBox = document.getElementById('ui-official-box');
+      if (myTrain.officialAlert) {
+        officialBox.style.display = 'flex';
+        document.getElementById('ui-official-text').innerHTML = `<strong>Info Trafic SNCF :</strong> ${myTrain.officialAlert}`;
+      } else {
+        officialBox.style.display = 'none';
       }
 
       const riskBox = document.getElementById('ui-risk-box');
@@ -358,12 +470,12 @@
       let addedRiskMin = 0;
 
       if (conflictTrain) {
-        addedRiskMin = Math.max(3, Math.round((35 - minDistKm) * 0.25));
+        addedRiskMin = Math.max(3, Math.round((40 - minDistKm) * 0.25));
         riskBox.className = 'alert-box';
-        riskText.innerHTML = `<strong>Trafic dense à ${Math.round(minDistKm)} km :</strong> Le train <b>${conflictTrain.id}</b> (${conflictTrain.origin} → ${conflictTrain.destination}) circule à proximité avec +${conflictTrain.delayMin} min de retard.`;
+        riskText.innerHTML = `<strong>Rame ralentie devant vous (${Math.round(minDistKm)} km) :</strong> Le train <b>${conflictTrain.id}</b> (${conflictTrain.destination}) circule dans le même sens avec +${conflictTrain.delayMin} min.`;
       } else {
         riskBox.className = 'alert-box safe';
-        riskText.innerHTML = `Voie dégagée dans un rayon de 35 km autour de votre train. Circulation fluide.`;
+        riskText.innerHTML = `Voie libre devant votre rame dans votre sens de circulation.`;
       }
 
       const totalDelay = (myTrain.delayMin || 0) + addedRiskMin;
@@ -394,35 +506,73 @@
         connEl.style.color = 'var(--red)';
         connEl.textContent = `Compromise`;
       }
+
+      // Remplissage de la timeline déroulante des arrêts
+      const stopsListEl = document.getElementById('ui-stops-list');
+      if (Array.isArray(myTrain.stops)) {
+        let nextMarked = false;
+        stopsListEl.innerHTML = myTrain.stops.map(st => {
+          let rowClass = 'stop-row';
+          if (st.passed) {
+            rowClass += ' passed';
+          } else if (!nextMarked) {
+            rowClass += ' next';
+            nextMarked = true;
+          }
+          const delayTag = st.delayMin > 0 ? `<span style="color:var(--amber); font-size:11px; margin-left:6px;">+${st.delayMin}m</span>` : '';
+          return `
+            <div class="${rowClass}">
+              <div class="stop-left">
+                <span class="stop-dot"></span>
+                <span>${st.name}</span>
+              </div>
+              <div>
+                <span class="stop-time">${st.time}</span>${delayTag}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
     }
 
     function renderTrains(trains) {
-      const activeIds = new Set(trains.map(t => t.id));
-
-      // Suppression des anciens marqueurs disparus
-      Object.keys(markers).forEach(id => {
-        if (!activeIds.has(id)) {
-          map.removeLayer(markers[id]);
-          delete markers[id];
-        }
-      });
+      const zoom = map.getZoom();
+      const visibleIds = new Set();
 
       trains.forEach(t => {
         const isMe = (t.id === selectedTrainId);
-        const isTER = t.id.startsWith('TER');
+        // Filtrage intelligent au zoom : en vue nationale (zoom < 8), on masque les TER à l'heure pour la lisibilité
+        if (!isMe && zoom < 8 && t.type === 'TER' && t.delayMin === 0) return;
+
+        visibleIds.add(t.id);
+        const [sLat, sLng] = snapToRail(t.lng, t.lat);
+        const isTER = t.type === 'TER';
         const cls = isMe ? 'train-marker me' : (t.delayMin > 5 ? 'train-marker delayed' : (isTER ? 'train-marker ter' : 'train-marker'));
         const label = isMe ? 'MOI' : (t.number ? t.number.slice(-2) : 'TR');
-        const icon = L.divIcon({ className: '', html: `<div class="${cls}">${label}</div>`, iconSize: isMe ? [34, 34] : [26, 26] });
+        const rot = t.bearing || 0;
+
+        const html = `
+          <div class="train-marker-wrap" style="transform: rotate(${rot}deg);">
+            <div class="heading-arrow"></div>
+            <div class="${cls}" style="transform: rotate(-${rot}deg);">${label}</div>
+          </div>
+        `;
+        const icon = L.divIcon({ className: '', html, iconSize: isMe ? [34, 34] : [26, 26] });
 
         if (!markers[t.id]) {
-          const [sLat, sLng] = snapToRail(t.lng, t.lat);
           const m = L.marker([sLat, sLng], { icon }).addTo(map);
           m.on('click', () => selectTrain(t.id, false));
           markers[t.id] = m;
         } else {
-          const [sLat, sLng] = snapToRail(t.lng, t.lat);
           markers[t.id].setLatLng([sLat, sLng]);
           markers[t.id].setIcon(icon);
+        }
+      });
+
+      Object.keys(markers).forEach(id => {
+        if (!visibleIds.has(id)) {
+          map.removeLayer(markers[id]);
+          delete markers[id];
         }
       });
 
