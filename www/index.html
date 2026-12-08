@@ -11,7 +11,7 @@
     :root {
       --bg: #0b1120;
       --card: rgba(15, 23, 42, 0.92);
-      --border: rgba(148, 163, 184, 0.2);
+      --border: rgba(148, 163, 184, 0.22);
       --text: #f8fafc;
       --muted: #94a3b8;
       --green: #10b981;
@@ -32,16 +32,17 @@
 
     .top-bar {
       position: absolute; top: 0; left: 0; right: 0; z-index: 10;
-      padding: calc(var(--safe-top) + 10px) 16px 12px;
-      display: flex; justify-content: space-between; align-items: center;
-      background: linear-gradient(to bottom, rgba(11,17,32,0.95), rgba(11,17,32,0));
+      padding: calc(var(--safe-top) + 8px) 14px 10px;
+      display: flex; flex-direction: column; gap: 8px;
+      background: linear-gradient(to bottom, rgba(11,17,32,0.96), rgba(11,17,32,0));
       pointer-events: none;
     }
+    .top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .brand {
       pointer-events: auto; display: flex; align-items: center; gap: 8px;
       background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      padding: 8px 14px; border-radius: 20px; border: 1px solid var(--border);
-      font-weight: 700; font-size: 14px; letter-spacing: -0.2px;
+      padding: 8px 13px; border-radius: 20px; border: 1px solid var(--border);
+      font-weight: 700; font-size: 13px; letter-spacing: -0.2px;
     }
     .pulse-dot {
       width: 8px; height: 8px; border-radius: 50%; background: var(--green);
@@ -50,42 +51,63 @@
     @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(1.3); } }
 
     .btn-icon {
-      pointer-events: auto; width: 38px; height: 38px; border-radius: 50%;
+      pointer-events: auto; width: 36px; height: 36px; border-radius: 50%;
       background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      border: 1px solid var(--border); color: var(--text); font-size: 18px;
+      border: 1px solid var(--border); color: var(--text); font-size: 16px;
       display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
 
+    .search-wrap { position: relative; pointer-events: auto; width: 100%; }
+    .search-input {
+      width: 100%; padding: 10px 14px; border-radius: 16px;
+      background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border); color: var(--text); font-size: 14px; outline: none;
+    }
+    .search-input::placeholder { color: var(--muted); }
+    .search-results {
+      position: absolute; top: 44px; left: 0; right: 0;
+      background: #0f172a; border: 1px solid var(--border); border-radius: 16px;
+      max-height: 220px; overflow-y: auto; display: none; box-shadow: 0 12px 28px rgba(0,0,0,0.7);
+    }
+    .search-results.open { display: block; }
+    .search-item {
+      padding: 10px 14px; border-bottom: 1px solid rgba(148,163,184,0.12);
+      display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item-title { font-size: 13px; font-weight: 700; }
+    .search-item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
     .bottom-sheet {
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
-      padding: 16px 16px calc(var(--safe-bottom) + 14px);
+      padding: 14px 16px calc(var(--safe-bottom) + 12px);
       background: var(--card); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
       border-top: 1px solid var(--border); border-radius: 24px 24px 0 0;
       box-shadow: 0 -10px 30px rgba(0,0,0,0.5);
     }
     .sheet-handle {
       width: 36px; height: 4px; background: rgba(255,255,255,0.2);
-      border-radius: 2px; margin: 0 auto 12px;
+      border-radius: 2px; margin: 0 auto 10px;
     }
-    .train-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .train-title { font-size: 18px; font-weight: 700; }
-    .train-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; }
+    .train-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+    .train-title { font-size: 17px; font-weight: 700; }
+    .train-sub { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+    .badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; white-space: nowrap; }
     .badge.ok { background: rgba(16, 185, 129, 0.2); color: var(--green); border: 1px solid rgba(16,185,129,0.4); }
     .badge.warn { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245,158,11,0.4); }
     .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
 
-    .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
     .metric-box {
       background: rgba(30, 41, 59, 0.7); border: 1px solid var(--border);
-      border-radius: 14px; padding: 10px;
+      border-radius: 14px; padding: 9px 10px;
     }
-    .metric-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-    .metric-val { font-size: 15px; font-weight: 700; }
+    .metric-label { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .metric-val { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .alert-box {
       background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35);
-      border-radius: 14px; padding: 10px 12px; font-size: 13px; line-height: 1.4;
+      border-radius: 14px; padding: 10px 12px; font-size: 12.5px; line-height: 1.4;
       color: #fde68a; display: flex; gap: 10px; align-items: flex-start;
     }
     .alert-box.safe {
@@ -102,9 +124,9 @@
       padding: 20px; width: 100%; max-width: 380px;
     }
     .modal-card h3 { font-size: 17px; margin-bottom: 8px; }
-    .modal-card p { font-size: 13px; color: var(--muted); margin-bottom: 14px; line-height: 1.4; }
+    .modal-card label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
     .input-field {
-      width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+      width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--border);
       background: #0f172a; color: white; font-size: 13px; margin-bottom: 14px;
     }
     .btn-row { display: flex; gap: 10px; }
@@ -114,22 +136,33 @@
 
     .train-marker {
       display: flex; align-items: center; justify-content: center;
-      width: 28px; height: 28px; border-radius: 50%;
+      width: 26px; height: 26px; border-radius: 50%;
       background: var(--blue); border: 2px solid white; color: white;
-      font-size: 11px; font-weight: 800; box-shadow: 0 2px 10px rgba(0,0,0,0.6);
+      font-size: 10px; font-weight: 800; box-shadow: 0 2px 8px rgba(0,0,0,0.65);
+      transition: transform 0.2s;
     }
-    .train-marker.me { background: var(--green); width: 32px; height: 32px; z-index: 100 !important; }
+    .train-marker.ter { background: #0284c7; }
+    .train-marker.me { background: var(--green); width: 34px; height: 34px; font-size: 11px; z-index: 500 !important; box-shadow: 0 0 14px rgba(16,185,129,0.9); }
     .train-marker.delayed { background: var(--red); }
   </style>
 </head>
 <body>
 
   <div class="top-bar">
-    <div class="brand">
-      <span class="pulse-dot" id="feed-dot"></span>
-      <span id="feed-status">RailPulse FR · Simulation</span>
+    <div class="top-row">
+      <div class="brand">
+        <span class="pulse-dot" id="feed-dot"></span>
+        <span id="feed-status">RailPulse FR · Connexion...</span>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-icon" onclick="centerOnMyTrain()" title="Centrer sur mon train">🎯</button>
+        <button class="btn-icon" onclick="openSettings()" title="Paramètres">⚙️</button>
+      </div>
     </div>
-    <button class="btn-icon" onclick="openSettings()" title="Configurer le Worker">⚙️</button>
+    <div class="search-wrap">
+      <input type="search" id="search-input" class="search-input" placeholder="Rechercher un n° de train ou une gare (ex: Rennes, 8541)..." oninput="onSearchInput()" />
+      <div class="search-results" id="search-results"></div>
+    </div>
   </div>
 
   <div id="map"></div>
@@ -138,38 +171,40 @@
     <div class="sheet-handle"></div>
     <div class="train-header">
       <div>
-        <div class="train-title" id="ui-train-id">TGV 8541 · Mon Train</div>
-        <div class="train-sub" id="ui-route">Paris Montparnasse → Bordeaux St-Jean</div>
+        <div class="train-title" id="ui-train-id">Chargement...</div>
+        <div class="train-sub" id="ui-route">Recherche des trains en circulation</div>
       </div>
-      <span class="badge ok" id="ui-status-badge">À l'heure</span>
+      <span class="badge ok" id="ui-status-badge">--</span>
     </div>
 
     <div class="metrics-grid">
       <div class="metric-box">
-        <div class="metric-label">Vitesse est.</div>
-        <div class="metric-val" id="ui-speed">298 km/h</div>
+        <div class="metric-label">Prochain arrêt</div>
+        <div class="metric-val" id="ui-next-stop">--</div>
       </div>
       <div class="metric-box">
-        <div class="metric-label">Prochain arrêt</div>
-        <div class="metric-val" id="ui-eta">14:22</div>
+        <div class="metric-label">Heure estimée</div>
+        <div class="metric-val" id="ui-eta">--:--</div>
       </div>
       <div class="metric-box">
         <div class="metric-label">Correspondance</div>
-        <div class="metric-val" id="ui-conn" style="color: var(--green);">Garantie (18m)</div>
+        <div class="metric-val" id="ui-conn" style="color: var(--green);">--</div>
       </div>
     </div>
 
     <div class="alert-box safe" id="ui-risk-box">
       <span>✅</span>
-      <div id="ui-risk-text">Voie libre devant votre rame. Aucun ralentissement détecté en amont.</div>
+      <div id="ui-risk-text">Analyse de la voie en cours...</div>
     </div>
   </div>
 
   <div class="modal" id="settings-modal">
     <div class="modal-card">
-      <h3>Source de données temps réel</h3>
-      <p>Collez l'URL de votre Worker Cloudflare pour basculer du mode simulation vers les flux GTFS-RT SNCF.</p>
-      <input type="url" id="worker-url" class="input-field" placeholder="https://railpulse-worker.compte.workers.dev" />
+      <h3>Paramètres du trajet</h3>
+      <label>URL du Worker Cloudflare</label>
+      <input type="url" id="worker-url" class="input-field" placeholder="https://railpulse-worker.sebnoel.workers.dev" />
+      <label>Marge de correspondance à l'arrivée (minutes)</label>
+      <input type="number" id="conn-buffer" class="input-field" min="2" max="120" value="15" />
       <div class="btn-row">
         <button class="btn btn-secondary" onclick="closeSettings()">Annuler</button>
         <button class="btn btn-primary" onclick="saveSettings()">Enregistrer</button>
@@ -178,42 +213,7 @@
   </div>
 
   <script>
-    const RAIL_LINES = {
-      "LGV-ATL": {
-        name: "LGV Atlantique & SEA (Paris - Bordeaux)",
-        coords: [
-          [2.3205, 48.8414], [2.2830, 48.8050], [2.2560, 48.7250],
-          [1.8600, 48.5500], [1.4833, 48.4439], [1.1050, 48.1320],
-          [0.8650, 47.6100], [0.7200, 47.3941], [0.5800, 47.0500],
-          [0.3404, 46.5802], [0.2200, 46.1200], [0.1562, 45.6484],
-          [-0.2500, 45.1500], [-0.5200, 44.8900], [-0.5567, 44.8258]
-        ]
-      },
-      "LGV-SE": {
-        name: "LGV Sud-Est (Paris - Lyon)",
-        coords: [
-          [2.3744, 48.8443], [2.5600, 48.6200], [2.9500, 48.3500],
-          [3.5700, 47.7982], [3.9800, 47.3200], [4.3872, 46.7833],
-          [4.7833, 46.3069], [4.8200, 45.9800], [4.8594, 45.7606]
-        ]
-      },
-      "LGV-NORD": {
-        name: "LGV Nord (Paris - Lille)",
-        coords: [
-          [2.3553, 48.8809], [2.5500, 49.0040], [2.7100, 49.4200],
-          [2.8200, 49.8700], [2.9100, 50.2900], [3.0757, 50.6388]
-        ]
-      },
-      "LGV-EST": {
-        name: "LGV Est Européenne (Paris - Strasbourg)",
-        coords: [
-          [2.3590, 48.8768], [2.9500, 48.9500], [4.0300, 49.2100],
-          [5.1500, 48.9800], [6.0700, 48.9500], [7.0500, 48.7500],
-          [7.7344, 48.5851]
-        ]
-      }
-    };
-
+    const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
     const map = L.map('map', { zoomControl: false }).setView([46.8, 2.2], 6);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -222,11 +222,14 @@
       maxZoom: 18
     }).addTo(map);
 
-    // Chargement du tracé officiel SNCF Réseau (GeoJSON local)
+    let rfnLines = [];
+
+    // Chargement du tracé officiel SNCF Réseau (GeoJSON complet)
     fetch('rfn.geojson')
       .then(r => r.json())
       .then(data => {
         if (data && data.features && data.features.length > 0) {
+          rfnLines = data.features.filter(f => f.geometry && (f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString'));
           L.geoJSON(data, {
             style: function(feature) {
               const type = (feature.properties && feature.properties.type_ligne) || '';
@@ -242,67 +245,99 @@
       })
       .catch(err => console.warn('GeoJSON RFN non chargé:', err));
 
-    // Tracés de secours des corridors actifs
-    Object.values(RAIL_LINES).forEach(line => {
-      const latLngs = line.coords.map(c => [c[1], c[0]]);
-      L.polyline(latLngs, { color: '#f97316', weight: 2.5, opacity: 0.45, dashArray: '4,6' }).addTo(map);
-    });
-
-    let simTrains = [
-      { id: "TGV-8541", isMe: true, line: "LGV-ATL", progress: 0.38, speedKmh: 298, delayMin: 0, nextStop: "Bordeaux St-Jean", eta: "14:22", connBufferMin: 18 },
-      { id: "TGV-8539", isMe: false, line: "LGV-ATL", progress: 0.44, speedKmh: 110, delayMin: 16, incident: "Ralentissement signalisation", nextStop: "Bordeaux St-Jean", eta: "14:16" },
-      { id: "TGV-6615", isMe: false, line: "LGV-SE", progress: 0.55, speedKmh: 285, delayMin: 2, nextStop: "Lyon Part-Dieu", eta: "14:05" },
-      { id: "TGV-7042", isMe: false, line: "LGV-NORD", progress: 0.62, speedKmh: 295, delayMin: 0, nextStop: "Lille Flandres", eta: "13:50" },
-      { id: "TGV-2419", isMe: false, line: "LGV-EST", progress: 0.48, speedKmh: 310, delayMin: 0, nextStop: "Strasbourg", eta: "14:40" }
-    ];
-
+    let currentTrains = [];
+    let selectedTrainId = localStorage.getItem('railpulse_selected_train') || null;
     const markers = {};
 
-    function getPositionOnTrack(lineKey, progress) {
-      const lineData = RAIL_LINES[lineKey] || RAIL_LINES["LGV-ATL"];
-      const lineString = turf.lineString(lineData.coords);
-      const totalKm = turf.length(lineString, { units: 'kilometers' });
-      const clamped = Math.max(0, Math.min(1, progress));
-      const pt = turf.along(lineString, totalKm * clamped, { units: 'kilometers' });
-      return {
-        lat: pt.geometry.coordinates[1],
-        lng: pt.geometry.coordinates[0],
-        totalKm: totalKm
-      };
+    function selectTrain(trainId, shouldFly = true) {
+      selectedTrainId = trainId;
+      localStorage.setItem('railpulse_selected_train', trainId);
+      document.getElementById('search-results').classList.remove('open');
+      document.getElementById('search-input').value = '';
+      renderTrains(currentTrains);
+      if (shouldFly && markers[trainId]) {
+        const ll = markers[trainId].getLatLng();
+        map.flyTo(ll, Math.max(map.getZoom(), 9), { duration: 0.8 });
+      }
+    }
+
+    function centerOnMyTrain() {
+      if (selectedTrainId && markers[selectedTrainId]) {
+        map.flyTo(markers[selectedTrainId].getLatLng(), 9, { duration: 0.8 });
+      }
+    }
+
+    function onSearchInput() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const resultsBox = document.getElementById('search-results');
+      if (!q) {
+        resultsBox.classList.remove('open');
+        return;
+      }
+
+      const matches = currentTrains.filter(t =>
+        t.id.toLowerCase().includes(q) ||
+        (t.origin && t.origin.toLowerCase().includes(q)) ||
+        (t.destination && t.destination.toLowerCase().includes(q)) ||
+        (t.nextStop && t.nextStop.toLowerCase().includes(q))
+      ).slice(0, 12);
+
+      if (matches.length === 0) {
+        resultsBox.innerHTML = `<div class="search-item"><div class="search-item-sub">Aucun train actif trouvé pour "${q}"</div></div>`;
+      } else {
+        resultsBox.innerHTML = matches.map(t => `
+          <div class="search-item" onclick="selectTrain('${t.id}', true)">
+            <div>
+              <div class="search-item-title">${t.id} · ${t.origin} → ${t.destination}</div>
+              <div class="search-item-sub">Prochain arrêt : ${t.nextStop} (${t.eta})</div>
+            </div>
+            <span class="badge ${t.delayMin > 10 ? 'danger' : (t.delayMin > 0 ? 'warn' : 'ok')}">
+              ${t.delayMin > 0 ? '+' + t.delayMin + 'm' : 'OK'}
+            </span>
+          </div>
+        `).join('');
+      }
+      resultsBox.classList.add('open');
     }
 
     function analyzeJourney(trains) {
-      const myTrain = trains.find(t => t.isMe) || trains[0];
-      if (!myTrain) return;
+      if (!trains || trains.length === 0) return;
+      let myTrain = trains.find(t => t.id === selectedTrainId);
+      if (!myTrain) {
+        myTrain = trains[0];
+        selectedTrainId = myTrain.id;
+      }
 
-      const myPos = getPositionOnTrack(myTrain.line, myTrain.progress);
+      // Détection de conflit géographique réel : train lent ou en retard à moins de 35 km
       let conflictTrain = null;
-      let distanceAheadKm = Infinity;
+      let minDistKm = Infinity;
+      const myPt = turf.point([myTrain.lng, myTrain.lat]);
 
-      trains.forEach(other => {
-        if (other.id !== myTrain.id && other.line === myTrain.line && other.progress > myTrain.progress) {
-          const dist = (other.progress - myTrain.progress) * myPos.totalKm;
-          if (dist < distanceAheadKm) {
-            distanceAheadKm = dist;
+      for (const other of trains) {
+        if (other.id === myTrain.id) continue;
+        if (other.delayMin > 5 || other.speedKmh < 120) {
+          const dist = turf.distance(myPt, turf.point([other.lng, other.lat]), { units: 'kilometers' });
+          if (dist < 35 && dist < minDistKm) {
+            minDistKm = dist;
             conflictTrain = other;
           }
         }
-      });
-
-      let estimatedAddedDelay = 0;
-      const riskBox = document.getElementById('ui-risk-box');
-      const riskText = document.getElementById('ui-risk-text');
-
-      if (conflictTrain && distanceAheadKm < 45 && (conflictTrain.delayMin > 5 || conflictTrain.speedKmh < 180)) {
-        estimatedAddedDelay = Math.round(Math.max(4, (45 - distanceAheadKm) * 0.35));
-        riskBox.className = 'alert-box';
-        riskText.innerHTML = `<strong>Risque de ralentissement (+${estimatedAddedDelay} min) :</strong> Le train <b>${conflictTrain.id}</b> circule à ${Math.round(distanceAheadKm)} km devant vous à vitesse réduite (${conflictTrain.speedKmh} km/h).`;
-      } else {
-        riskBox.className = 'alert-box safe';
-        riskText.innerHTML = `Voie libre devant votre rame. Aucun conflit de circulation détecté en amont.`;
       }
 
-      const totalDelay = (myTrain.delayMin || 0) + estimatedAddedDelay;
+      const riskBox = document.getElementById('ui-risk-box');
+      const riskText = document.getElementById('ui-risk-text');
+      let addedRiskMin = 0;
+
+      if (conflictTrain) {
+        addedRiskMin = Math.max(3, Math.round((35 - minDistKm) * 0.25));
+        riskBox.className = 'alert-box';
+        riskText.innerHTML = `<strong>Trafic dense à ${Math.round(minDistKm)} km :</strong> Le train <b>${conflictTrain.id}</b> (${conflictTrain.origin} → ${conflictTrain.destination}) circule à proximité avec +${conflictTrain.delayMin} min de retard.`;
+      } else {
+        riskBox.className = 'alert-box safe';
+        riskText.innerHTML = `Voie dégagée dans un rayon de 35 km autour de votre train. Circulation fluide.`;
+      }
+
+      const totalDelay = (myTrain.delayMin || 0) + addedRiskMin;
       const badge = document.getElementById('ui-status-badge');
       if (totalDelay === 0) {
         badge.className = 'badge ok'; badge.textContent = "À l'heure";
@@ -313,17 +348,19 @@
       }
 
       document.getElementById('ui-train-id').textContent = `${myTrain.id} · Mon Train`;
-      document.getElementById('ui-speed').textContent = `${myTrain.speedKmh} km/h`;
+      document.getElementById('ui-route').textContent = `${myTrain.origin} → ${myTrain.destination}`;
+      document.getElementById('ui-next-stop').textContent = myTrain.nextStop || "--";
       document.getElementById('ui-eta').textContent = myTrain.eta || "--:--";
 
-      const buffer = (myTrain.connBufferMin || 15) - totalDelay;
+      const userBuffer = parseInt(localStorage.getItem('railpulse_conn_buffer') || '15', 10);
+      const remainingBuffer = userBuffer - totalDelay;
       const connEl = document.getElementById('ui-conn');
-      if (buffer >= 8) {
+      if (remainingBuffer >= 8) {
         connEl.style.color = 'var(--green)';
-        connEl.textContent = `Garantie (${buffer}m)`;
-      } else if (buffer > 0) {
+        connEl.textContent = `Garantie (${remainingBuffer}m)`;
+      } else if (remainingBuffer > 0) {
         connEl.style.color = 'var(--amber)';
-        connEl.textContent = `Serrée (${buffer}m)`;
+        connEl.textContent = `Serrée (${remainingBuffer}m)`;
       } else {
         connEl.style.color = 'var(--red)';
         connEl.textContent = `Compromise`;
@@ -331,69 +368,76 @@
     }
 
     function renderTrains(trains) {
-      trains.forEach(t => {
-        const pos = getPositionOnTrack(t.line, t.progress);
-        const cls = t.isMe ? 'train-marker me' : (t.delayMin > 5 ? 'train-marker delayed' : 'train-marker');
-        const label = t.isMe ? 'MOI' : t.id.split('-')[1]?.slice(0,2) || 'TGV';
+      const activeIds = new Set(trains.map(t => t.id));
 
-        if (!markers[t.id]) {
-          const icon = L.divIcon({ className: '', html: `<div class="${cls}">${label}</div>`, iconSize: [30, 30] });
-          markers[t.id] = L.marker([pos.lat, pos.lng], { icon }).addTo(map);
-        } else {
-          markers[t.id].setLatLng([pos.lat, pos.lng]);
+      // Suppression des anciens marqueurs disparus
+      Object.keys(markers).forEach(id => {
+        if (!activeIds.has(id)) {
+          map.removeLayer(markers[id]);
+          delete markers[id];
         }
       });
+
+      trains.forEach(t => {
+        const isMe = (t.id === selectedTrainId);
+        const isTER = t.id.startsWith('TER');
+        const cls = isMe ? 'train-marker me' : (t.delayMin > 5 ? 'train-marker delayed' : (isTER ? 'train-marker ter' : 'train-marker'));
+        const label = isMe ? 'MOI' : (t.number ? t.number.slice(-2) : 'TR');
+        const icon = L.divIcon({ className: '', html: `<div class="${cls}">${label}</div>`, iconSize: isMe ? [34, 34] : [26, 26] });
+
+        if (!markers[t.id]) {
+          const m = L.marker([t.lat, t.lng], { icon }).addTo(map);
+          m.on('click', () => selectTrain(t.id, false));
+          markers[t.id] = m;
+        } else {
+          markers[t.id].setLatLng([t.lat, t.lng]);
+          markers[t.id].setIcon(icon);
+        }
+      });
+
       analyzeJourney(trains);
     }
 
     async function refreshData() {
-      const workerUrl = localStorage.getItem('railpulse_worker_url');
+      const workerUrl = localStorage.getItem('railpulse_worker_url') || DEFAULT_WORKER;
       const statusEl = document.getElementById('feed-status');
       const dotEl = document.getElementById('feed-dot');
 
-      if (workerUrl) {
-        try {
-          const res = await fetch(workerUrl);
-          const data = await res.json();
-          if (data && Array.isArray(data.trains)) {
-            data.trains[0].isMe = true;
-            data.trains[0].connBufferMin = 18;
-            statusEl.textContent = "RailPulse FR · Direct SNCF";
-            dotEl.style.background = "var(--green)";
-            renderTrains(data.trains);
-            return;
-          }
-        } catch (e) {
-          statusEl.textContent = "Worker hors-ligne · Secours";
-          dotEl.style.background = "var(--amber)";
+      try {
+        const res = await fetch(workerUrl);
+        const data = await res.json();
+        if (data && data.status === "ok" && Array.isArray(data.trains) && data.trains.length > 0) {
+          currentTrains = data.trains;
+          statusEl.textContent = `Direct SNCF · ${data.activeTrainsReturned} trains`;
+          dotEl.style.background = "var(--green)";
+          renderTrains(currentTrains);
+          return;
         }
+      } catch (e) {
+        statusEl.textContent = "Reconnexion flux SNCF...";
+        dotEl.style.background = "var(--amber)";
       }
-
-      statusEl.textContent = "RailPulse FR · Simulation";
-      simTrains.forEach(t => {
-        t.progress += (t.speedKmh / 3600) * 0.015;
-        if (t.progress > 0.95) t.progress = 0.1;
-      });
-      renderTrains(simTrains);
     }
 
     function openSettings() {
-      document.getElementById('worker-url').value = localStorage.getItem('railpulse_worker_url') || '';
+      document.getElementById('worker-url').value = localStorage.getItem('railpulse_worker_url') || DEFAULT_WORKER;
+      document.getElementById('conn-buffer').value = localStorage.getItem('railpulse_conn_buffer') || '15';
       document.getElementById('settings-modal').classList.add('open');
     }
     function closeSettings() {
       document.getElementById('settings-modal').classList.remove('open');
     }
     function saveSettings() {
-      const val = document.getElementById('worker-url').value.trim();
-      if (val) localStorage.setItem('railpulse_worker_url', val);
-      else localStorage.removeItem('railpulse_worker_url');
+      const url = document.getElementById('worker-url').value.trim();
+      const buf = document.getElementById('conn-buffer').value.trim();
+      if (url) localStorage.setItem('railpulse_worker_url', url);
+      if (buf) localStorage.setItem('railpulse_conn_buffer', buf);
       closeSettings();
       refreshData();
     }
 
     refreshData();
-    setInterval(refreshData, 3000);
+    setInterval(refreshData, 5000);
   </script>
 </body>
 </html>
