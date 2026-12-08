@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>RailPulse FR - Suivi Temps Réel</title>
+  <title>RailPulse FR - Réseau Réel</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
@@ -28,9 +28,8 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     }
     #map { position: absolute; inset: 0; z-index: 1; background: #090d16; }
-    .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
+    .dark-osm-tiles { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%); }
 
-    /* Barre supérieure iOS */
     .top-bar {
       position: absolute; top: 0; left: 0; right: 0; z-index: 10;
       padding: calc(var(--safe-top) + 10px) 16px 12px;
@@ -57,14 +56,12 @@
       display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
 
-    /* Carte inférieure de diagnostic */
     .bottom-sheet {
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
       padding: 16px 16px calc(var(--safe-bottom) + 14px);
       background: var(--card); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
       border-top: 1px solid var(--border); border-radius: 24px 24px 0 0;
       box-shadow: 0 -10px 30px rgba(0,0,0,0.5);
-      transition: transform 0.3s ease;
     }
     .sheet-handle {
       width: 36px; height: 4px; background: rgba(255,255,255,0.2);
@@ -73,16 +70,12 @@
     .train-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .train-title { font-size: 18px; font-weight: 700; }
     .train-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .badge {
-      padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 700;
-    }
+    .badge { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; }
     .badge.ok { background: rgba(16, 185, 129, 0.2); color: var(--green); border: 1px solid rgba(16,185,129,0.4); }
     .badge.warn { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245,158,11,0.4); }
     .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
 
-    .metrics-grid {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;
-    }
+    .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
     .metric-box {
       background: rgba(30, 41, 59, 0.7); border: 1px solid var(--border);
       border-radius: 14px; padding: 10px;
@@ -99,7 +92,6 @@
       background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); color: #a7f3d0;
     }
 
-    /* Modale Réglages Worker */
     .modal {
       position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.75);
       display: none; align-items: center; justify-content: center; padding: 20px;
@@ -116,14 +108,10 @@
       background: #0f172a; color: white; font-size: 13px; margin-bottom: 14px;
     }
     .btn-row { display: flex; gap: 10px; }
-    .btn {
-      flex: 1; padding: 12px; border-radius: 12px; border: none; font-weight: 600;
-      font-size: 14px; cursor: pointer;
-    }
+    .btn { flex: 1; padding: 12px; border-radius: 12px; border: none; font-weight: 600; font-size: 14px; cursor: pointer; }
     .btn-primary { background: var(--blue); color: white; }
     .btn-secondary { background: rgba(255,255,255,0.1); color: white; }
 
-    /* Marqueurs Trains */
     .train-marker {
       display: flex; align-items: center; justify-content: center;
       width: 28px; height: 28px; border-radius: 50%;
@@ -177,7 +165,6 @@
     </div>
   </div>
 
-  <!-- Modale Configuration Cloudflare Worker -->
   <div class="modal" id="settings-modal">
     <div class="modal-card">
       <h3>Source de données temps réel</h3>
@@ -191,54 +178,77 @@
   </div>
 
   <script>
-    // 1. Tracés simplifiés des grands axes ferroviaires français (GeoJSON)
+    // 1. Tracés haute précision des grands corridors LGV français (waypoints géographiques réels)
     const RAIL_LINES = {
       "LGV-ATL": {
-        name: "LGV Atlantique (Paris - Bordeaux)",
+        name: "LGV Atlantique & SEA (Paris - Bordeaux)",
         coords: [
-          [2.3205, 48.8414], // Paris Montparnasse
-          [1.4833, 48.4439], // Chartres / Courtalain
-          [0.7200, 47.3941], // Saint-Pierre-des-Corps (Tours)
-          [0.3404, 46.5802], // Poitiers
-          [0.1562, 45.6484], // Angoulême
-          [-0.5567, 44.8258] // Bordeaux St-Jean
+          [2.3205, 48.8414], [2.2830, 48.8050], [2.2560, 48.7250], // Sortie Montparnasse / Massy TGV
+          [1.8600, 48.5500], [1.4833, 48.4439], [1.1050, 48.1320], // Chartres / Courtalain / Vendôme TGV
+          [0.8650, 47.6100], [0.7200, 47.3941], [0.5800, 47.0500], // Tours / Saint-Pierre-des-Corps
+          [0.3404, 46.5802], [0.2200, 46.1200], [0.1562, 45.6484], // Poitiers / Angoulême
+          [-0.2500, 45.1500], [-0.5200, 44.8900], [-0.5567, 44.8258] // Libourne / Bordeaux St-Jean
         ]
       },
       "LGV-SE": {
         name: "LGV Sud-Est (Paris - Lyon)",
         coords: [
-          [2.3744, 48.8443], // Paris Gare de Lyon
-          [3.5700, 47.7982], // Auxerre / Vergigny
-          [4.3872, 46.7833], // Le Creusot TGV
-          [4.7833, 46.3069], // Mâcon Loché TGV
-          [4.8594, 45.7606]  // Lyon Part-Dieu
+          [2.3744, 48.8443], [2.5600, 48.6200], [2.9500, 48.3500], // Paris Gare de Lyon / Lieusaint
+          [3.5700, 47.7982], [3.9800, 47.3200], [4.3872, 46.7833], // Vergigny / Le Creusot TGV
+          [4.7833, 46.3069], [4.8200, 45.9800], [4.8594, 45.7606]  // Mâcon Loché TGV / Lyon Part-Dieu
+        ]
+      },
+      "LGV-NORD": {
+        name: "LGV Nord (Paris - Lille)",
+        coords: [
+          [2.3553, 48.8809], [2.5500, 49.0040], [2.7100, 49.4200], // Paris Nord / CDG / Compiègne
+          [2.8200, 49.8700], [2.9100, 50.2900], [3.0757, 50.6388]  // TGV Haute-Picardie / Arras / Lille Flandres
+        ]
+      },
+      "LGV-EST": {
+        name: "LGV Est Européenne (Paris - Strasbourg)",
+        coords: [
+          [2.3590, 48.8768], [2.9500, 48.9500], [4.0300, 49.2100], // Paris Est / Champagne-Ardenne TGV
+          [5.1500, 48.9800], [6.0700, 48.9500], [7.0500, 48.7500], // Meuse TGV / Lorraine TGV / Saverne
+          [7.7344, 48.5851] // Strasbourg
         ]
       }
     };
 
-    // 2. Initialisation de la carte sombre
-    const map = L.map('map', { zoomControl: false }).setView([46.8, 1.8], 6);
+    // 2. Initialisation de la carte sombre + Calque officiel OpenRailwayMap
+    const map = L.map('map', { zoomControl: false }).setView([46.8, 2.2], 6);
+    
+    // Fond de carte géographique sombre (OpenStreetMap inversé)
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      attribution: '&copy; OpenStreetMap',
+      className: 'dark-osm-tiles',
       maxZoom: 18
     }).addTo(map);
 
-    // Dessin des lignes ferroviaires sur la carte
+    // Calque officiel OpenRailwayMap (affiche tout le réseau ferré français réel)
+    L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenRailwayMap',
+      maxZoom: 18,
+      opacity: 0.85
+    }).addTo(map);
+
+    // Surbrillance légère des corridors actifs suivis par le moteur d'interpolation
     Object.values(RAIL_LINES).forEach(line => {
       const latLngs = line.coords.map(c => [c[1], c[0]]);
-      L.polyline(latLngs, { color: '#3b82f6', weight: 3, opacity: 0.45, dashArray: '6, 6' }).addTo(map);
+      L.polyline(latLngs, { color: '#3b82f6', weight: 3, opacity: 0.35 }).addTo(map);
     });
 
-    // 3. Données de simulation (utilisées tant que le Worker Cloudflare n'est pas renseigné)
+    // 3. Données de simulation
     let simTrains = [
       { id: "TGV-8541", isMe: true, line: "LGV-ATL", progress: 0.38, speedKmh: 298, delayMin: 0, nextStop: "Bordeaux St-Jean", eta: "14:22", connBufferMin: 18 },
       { id: "TGV-8539", isMe: false, line: "LGV-ATL", progress: 0.44, speedKmh: 110, delayMin: 16, incident: "Ralentissement signalisation", nextStop: "Bordeaux St-Jean", eta: "14:16" },
-      { id: "TGV-6615", isMe: false, line: "LGV-SE", progress: 0.55, speedKmh: 285, delayMin: 2, nextStop: "Lyon Part-Dieu", eta: "14:05" }
+      { id: "TGV-6615", isMe: false, line: "LGV-SE", progress: 0.55, speedKmh: 285, delayMin: 2, nextStop: "Lyon Part-Dieu", eta: "14:05" },
+      { id: "TGV-7042", isMe: false, line: "LGV-NORD", progress: 0.62, speedKmh: 295, delayMin: 0, nextStop: "Lille Flandres", eta: "13:50" },
+      { id: "TGV-2419", isMe: false, line: "LGV-EST", progress: 0.48, speedKmh: 310, delayMin: 0, nextStop: "Strasbourg", eta: "14:40" }
     ];
 
     const markers = {};
 
-    // 4. Interpolation géographique sur la voie (Turf.js)
     function getPositionOnTrack(lineKey, progress) {
       const lineData = RAIL_LINES[lineKey] || RAIL_LINES["LGV-ATL"];
       const lineString = turf.lineString(lineData.coords);
@@ -252,7 +262,6 @@
       };
     }
 
-    // 5. Moteur d'analyse prédictive (Conflit de voie + Correspondance)
     function analyzeJourney(trains) {
       const myTrain = trains.find(t => t.isMe) || trains[0];
       if (!myTrain) return;
@@ -261,7 +270,6 @@
       let conflictTrain = null;
       let distanceAheadKm = Infinity;
 
-      // Cherche un train sur la même ligne devant notre train
       trains.forEach(other => {
         if (other.id !== myTrain.id && other.line === myTrain.line && other.progress > myTrain.progress) {
           const dist = (other.progress - myTrain.progress) * myPos.totalKm;
@@ -272,7 +280,6 @@
         }
       });
 
-      // Calcul du risque de rattrapage (cantonnement ferroviaire)
       let estimatedAddedDelay = 0;
       const riskBox = document.getElementById('ui-risk-box');
       const riskText = document.getElementById('ui-risk-text');
@@ -286,7 +293,6 @@
         riskText.innerHTML = `Voie libre devant votre rame. Aucun conflit de circulation détecté en amont.`;
       }
 
-      // Mise à jour de l'interface
       const totalDelay = (myTrain.delayMin || 0) + estimatedAddedDelay;
       const badge = document.getElementById('ui-status-badge');
       if (totalDelay === 0) {
@@ -301,7 +307,6 @@
       document.getElementById('ui-speed').textContent = `${myTrain.speedKmh} km/h`;
       document.getElementById('ui-eta').textContent = myTrain.eta || "--:--";
 
-      // Calcul correspondance
       const buffer = (myTrain.connBufferMin || 15) - totalDelay;
       const connEl = document.getElementById('ui-conn');
       if (buffer >= 8) {
@@ -316,7 +321,6 @@
       }
     }
 
-    // 6. Mise à jour des marqueurs sur la carte
     function renderTrains(trains) {
       trains.forEach(t => {
         const pos = getPositionOnTrack(t.line, t.progress);
@@ -333,7 +337,6 @@
       analyzeJourney(trains);
     }
 
-    // 7. Adaptateur de flux (Cloudflare Worker ou Simulation locale)
     async function refreshData() {
       const workerUrl = localStorage.getItem('railpulse_worker_url');
       const statusEl = document.getElementById('feed-status');
@@ -357,7 +360,6 @@
         }
       }
 
-      // Mode simulation fluide toutes les 3 secondes
       statusEl.textContent = "RailPulse FR · Simulation";
       simTrains.forEach(t => {
         t.progress += (t.speedKmh / 3600) * 0.015;
@@ -366,7 +368,6 @@
       renderTrains(simTrains);
     }
 
-    // Gestion de la modale de configuration
     function openSettings() {
       document.getElementById('worker-url').value = localStorage.getItem('railpulse_worker_url') || '';
       document.getElementById('settings-modal').classList.add('open');
@@ -382,7 +383,6 @@
       refreshData();
     }
 
-    // Lancement initial et boucle de rafraîchissement
     refreshData();
     setInterval(refreshData, 3000);
   </script>
