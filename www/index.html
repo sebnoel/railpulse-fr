@@ -249,6 +249,35 @@
     let selectedTrainId = localStorage.getItem('railpulse_selected_train') || null;
     const markers = {};
 
+    
+    function snapToRail(lng, lat) {
+      if (!rfnLines || rfnLines.length === 0) return [lat, lng];
+      const pt = turf.point([lng, lat]);
+      let bestCoord = [lng, lat];
+      let minDist = Infinity;
+
+      for (let i = 0; i < rfnLines.length; i++) {
+        const geom = rfnLines[i].geometry;
+        const lines = geom.type === 'LineString' ? [geom.coordinates] : geom.coordinates;
+        for (let j = 0; j < lines.length; j++) {
+          const coords = lines[j];
+          if (!coords || coords.length < 2) continue;
+          // Pré-filtre rapide par boîte englobante (~0.4 degré ≈ 40 km) pour garder 60 FPS
+          const first = coords[0];
+          if (Math.abs(first[0] - lng) > 0.6 && Math.abs(coords[coords.length - 1][0] - lng) > 0.6) continue;
+          if (Math.abs(first[1] - lat) > 0.6 && Math.abs(coords[coords.length - 1][1] - lat) > 0.6) continue;
+
+          const snapped = turf.nearestPointOnLine(turf.lineString(coords), pt, { units: 'kilometers' });
+          if (snapped.properties.dist < minDist) {
+            minDist = snapped.properties.dist;
+            bestCoord = snapped.geometry.coordinates;
+          }
+        }
+      }
+      // On aimante sur le rail si une voie existe dans un rayon de 35 km
+      return minDist < 35 ? [bestCoord[1], bestCoord[0]] : [lat, lng];
+    }
+
     function selectTrain(trainId, shouldFly = true) {
       selectedTrainId = trainId;
       localStorage.setItem('railpulse_selected_train', trainId);
@@ -386,11 +415,13 @@
         const icon = L.divIcon({ className: '', html: `<div class="${cls}">${label}</div>`, iconSize: isMe ? [34, 34] : [26, 26] });
 
         if (!markers[t.id]) {
-          const m = L.marker([t.lat, t.lng], { icon }).addTo(map);
+          const [sLat, sLng] = snapToRail(t.lng, t.lat);
+          const m = L.marker([sLat, sLng], { icon }).addTo(map);
           m.on('click', () => selectTrain(t.id, false));
           markers[t.id] = m;
         } else {
-          markers[t.id].setLatLng([t.lat, t.lng]);
+          const [sLat, sLng] = snapToRail(t.lng, t.lat);
+          markers[t.id].setLatLng([sLat, sLng]);
           markers[t.id].setIcon(icon);
         }
       });
