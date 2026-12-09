@@ -183,7 +183,7 @@
     .stop-row.transfer .stop-dot { background: var(--purple); box-shadow: 0 0 8px var(--purple); }
     .stop-time { font-weight: 700; font-variant-numeric: tabular-nums; }
 
-    .train-marker-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+    .train-marker-wrap { z-index: 10; position: relative; display: flex; align-items: center; justify-content: center; }
     .heading-arrow {
       position: absolute; top: -6px; width: 0; height: 0;
       border-left: 5px solid transparent; border-right: 5px solid transparent;
@@ -343,7 +343,7 @@
     let railGraph = null;
     const routePathCache = new Map();
     map.createPane("highlightPane"); map.getPane("highlightPane").style.zIndex = 450;
-    map.createPane("hiPane"); map.getPane("hiPane").style.zIndex = 650;
+    map.createPane("hiPane"); map.getPane("hiPane").style.zIndex = 450;
     const routeLayerGroup = L.layerGroup().addTo(map);
 
     // Initialisation par défaut : aujourd'hui, prochaine heure pleine
@@ -708,16 +708,16 @@
       const s = normTxt(stationName);
       const q = normTxt(userQuery);
       if (!s || !q) return false;
-
-      const matchedHub = CITY_HUBS.find(h => q.includes(h.city) && (q.includes('toutes gares') || q === h.city));
-      if (matchedHub) {
-        return matchedHub.keywords.some(kw => s.includes(kw));
-      }
-
-      if ((q.includes('montparnasse') || q.includes('vaugirard')) && (s.includes('montparnasse') || s.includes('vaugirard'))) {
-        return true;
-      }
-
+      if (q.includes('paris') && q.includes('toutes gares')) return s.includes('paris') || s.includes('montparnasse') || s.includes('vaugirard') || s.includes('gare de lyon') || s.includes('austerlitz') || s.includes('est') || s.includes('nord') || s.includes('lazare');
+      if (q.includes('lyon') && q.includes('toutes gares')) return s.includes('lyon');
+      if (q.includes('lille') && q.includes('toutes gares')) return s.includes('lille');
+      if (q.includes('marseille') && q.includes('toutes gares')) return s.includes('marseille');
+      if (q.includes('bordeaux') && q.includes('toutes gares')) return s.includes('bordeaux');
+      if (q.includes('montpellier') && q.includes('toutes gares')) return s.includes('montpellier');
+      if (q.includes('nimes') && q.includes('toutes gares')) return s.includes('nimes');
+      if (q.includes('avignon') && q.includes('toutes gares')) return s.includes('avignon');
+      if (q.includes('valence') && q.includes('toutes gares')) return s.includes('valence');
+      if ((q.includes('montparnasse') || q.includes('vaugirard')) && (s.includes('montparnasse') || s.includes('vaugirard'))) return true;
       return s === q || s.includes(q) || q.includes(s);
     }
 
@@ -748,7 +748,7 @@
         `);
 
       // Construire la liste des gares depuis le catalogue KV OU directement depuis les trains en circulation
-      const stationPool = new Map();
+      const stationPool = new Map(["Paris-Montparnasse","Paris-Gare-de-Lyon","Paris-Nord","Paris-Est","Paris-St-Lazare","Paris-Austerlitz","Massy-TGV","Marne-la-Vallée-Chessy","Aéroport-CDG2-TGV","Lyon-Part-Dieu","Lyon-Perrache","Lyon-St-Exupéry-TGV","Marseille-St-Charles","Aix-en-Provence-TGV","Avignon-TGV","Avignon-Centre","Toulon","Cannes","Antibes","Nice-Ville","Lille-Flandres","Lille-Europe","Arras","Amiens","Calais-Fréthun","Dunkerque","Valenciennes","Strasbourg","Metz-Ville","Nancy-Ville","Reims","Champagne-Ardenne-TGV","Mulhouse-Ville","Colmar","Belfort-Montbéliard-TGV","Besançon-Franche-Comté-TGV","Dijon-Ville","Rennes","St-Malo","Brest","Quimper","Vannes","Lorient","St-Brieuc","Nantes","Angers-St-Laud","Le Mans","Tours","St-Pierre-des-Corps","Bordeaux-St-Jean","Poitiers","La Rochelle-Ville","Angoulême","Bayonne","Biarritz","St-Jean-de-Luz-Ciboure","Hendaye","Pau","Tarbes","Toulouse-Matabiau","Montauban-Ville-Bourbon","Montpellier-St-Roch","Montpellier-Sud-de-France","Nîmes","Nîmes-Pont-du-Gard","Perpignan","Narbonne","Béziers","Carcassonne","Clermont-Ferrand","Limoges-Bénédictins","Orléans","Les Aubrais","Bourges","Vierzon-Ville","Nevers","Grenoble","Annecy","Chambéry-Challes-les-Eaux","Valence-TGV","Valence-Ville","St-Étienne-Châteaucreux","Rouen-Rive-Droite","Le Havre","Caen","Cherbourg"].map(n => [n, n]));
       if (Array.isArray(allStations)) {
         allStations.forEach(s => { if (s && s.n) stationPool.set(s.n, s.n); });
       }
@@ -763,7 +763,7 @@
       const norm = str => str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ' ').replace(/\bsaint\b/g, 'st').trim();
       const stationMatches = Array.from(stationPool.values())
         .filter(name => norm(name).includes(q))
-        .sort((a, b) => a.length - b.length)
+        .sort((a, b) => (norm(b).startsWith(q) - norm(a).startsWith(q)) || (a.length - b.length))
         .slice(0, 8)
         .map(name => {
           const disp = name.toLowerCase().includes('vaugirard') ? 'Paris-Montparnasse' : name;
@@ -841,9 +841,9 @@
       const minWalk = parseInt(localStorage.getItem("railpulse_min_walk") || "6", 10);
       const isUpcoming = document.getElementById("mode-upcoming")?.classList.contains("active");
 
-      const matchWindow = (t, depTs) => isUpcoming
-        ? (depTs >= targetTs - 900 && depTs <= targetTs + 9000)
-        : Boolean(t.isRunning);
+      const matchWindow = (t, depTs, arrTs) => isUpcoming
+        ? (depTs >= nowSec - 300 && depTs <= Math.max(targetTs + 10800, nowSec + 14400))
+        : (Boolean(t.isRunning) && (!arrTs || arrTs >= nowSec - 300));
 
       const fromOrig = [];
       const toDest = [];
@@ -859,7 +859,7 @@
       // 1. Directs
       fromOrig.forEach(f => {
         const dIdx = f.t.stops.findIndex((s, i) => i > f.oIdx && isSameStation(s.name, destRaw));
-        if (dIdx !== -1 && matchWindow(f.t, f.oStop.ts)) {
+        if (dIdx !== -1 && matchWindow(f.t, f.oStop.ts, f.t.stops[dIdx].ts)) {
           const dStop = f.t.stops[dIdx];
           options.push({
             type: "direct", leg1Id: f.t.id, leg2Id: null, transferStation: null,
@@ -873,7 +873,7 @@
 
       // 2. Correspondances sans détour aberrant (max 1.35x la distance directe)
       fromOrig.forEach(f1 => {
-        if (!matchWindow(f1.t, f1.oStop.ts)) return;
+        if (!matchWindow(f1.t, f1.oStop.ts, f1.t.stops[f1.t.stops.length - 1].ts)) return;
         for (let i = f1.oIdx + 1; i < f1.t.stops.length; i++) {
           const hub1 = f1.t.stops[i];
           if (isSameStation(hub1.name, destRaw)) continue;
@@ -892,7 +892,7 @@
             options.push({
               type: "transfer", leg1Id: f1.t.id, leg2Id: f2.t.id, transferStation: hub1.name,
               originName: f1.oStop.name, destName: f2.dStop.name,
-              depTime: f1.oStop.time, arrTime: f2.dStop.time, depTs: f1.oStop.ts, marginMin: margin,
+              depTime: f1.oStop.time, arrTime: f2.dStop.time, depTs: f1.oStop.ts, arrTs: f2.dStop.ts, marginMin: margin,
               label: f1.t.id.replace("TGV-","") + "→" + f2.t.id.replace("TGV-",""),
               sub: f1.oStop.time + "→" + f2.dStop.time + " via " + hub1.name,
               delayMin: Math.max(f1.t.delayMin || 0, f2.t.delayMin || 0)
@@ -901,20 +901,23 @@
         }
       });
 
-      options.sort((a, b) => a.depTs - b.depTs);
-      proposedOptions = options.slice(0, 10);
+      const directs = options.filter(o => o.type === "direct");
+      const fastTransfers = options.filter(o => o.type === "transfer" && (o.arrTs - o.depTs) <= 18000);
+      const filtered = directs.length > 0 ? directs : fastTransfers.slice(0, 6);
+      filtered.sort((a, b) => a.depTs - b.depTs);
+      proposedOptions = filtered.slice(0, 8);
       proposedOptions.forEach(o => {
         if (o.leg1Id) candidateTrainIds.add(o.leg1Id);
         if (o.leg2Id) candidateTrainIds.add(o.leg2Id);
       });
 
       if (proposedOptions.length === 0) {
-        panel.innerHTML = "<div class="option-item"><div class="option-title">Aucun train trouvé sur cet axe</div></div>";
+        panel.innerHTML = '<div class="option-item"><div class="option-title">Aucun train trouvé sur cet axe</div></div>';
       } else {
         panel.innerHTML = proposedOptions.map((opt, idx) => {
           const bCls = opt.type === "transfer" ? (opt.marginMin >= minWalk + 4 ? "ok" : (opt.marginMin >= minWalk ? "warn" : "danger")) : (opt.delayMin > 5 ? "warn" : "ok");
           const bTxt = opt.type === "transfer" ? ("Corresp. " + opt.marginMin + "m") : (opt.delayMin > 0 ? ("+" + opt.delayMin + "m") : "Direct");
-          return "<div class="option-item" onclick="selectItineraryOption(" + idx + ")"><div><div class="option-title">" + opt.label + "</div><div class="option-sub">" + opt.sub + "</div></div><span class="badge " + bCls + "">" + bTxt + "</span></div>";
+          return '<div class="option-item" onclick="selectItineraryOption(' + idx + ')"><div><div class="option-title">' + opt.label + '</div><div class="option-sub">' + opt.sub + '</div></div><span class="badge ' + bCls + '">' + bTxt + '</span></div>';
         }).join("");
       }
       panel.classList.add("open");
@@ -1021,14 +1024,14 @@
         document.getElementById("ui-eta").textContent = dStop ? dStop.time : t1.eta;
         connEl.style.color = "var(--green)"; connEl.textContent = "Direct";
         badge.className = t1.delayMin > 5 ? "badge warn" : "badge ok";
-        badge.textContent = t1.delayMin > 0 ? ("+" + t1.delayMin + " min") : "À l'heure";
+        badge.textContent = t1.delayMin > 0 ? ("+" + t1.delayMin + " min") : "À l’heure";
         riskBox.className = t1.delayMin > 5 ? "alert-box" : "alert-box safe";
         riskText.innerHTML = t1.delayMin > 0 ? ("Retard actuel de <b>+" + t1.delayMin + " min</b>.") : "Train en circulation, à l'heure.";
       }
 
       const listEl = document.getElementById("ui-stops-list");
       const allS = [...(t1.stops || []).map(s => ({ ...s, tid: t1.id })), ...((t2 && t2.stops) ? t2.stops.map(s => ({ ...s, tid: t2.id })) : [])];
-      listEl.innerHTML = allS.map(st => "<div class="stop-row" + (st.passed ? " passed" : "") + ""><div class="stop-left"><span class="stop-dot"></span><span>" + st.name + " <small>(" + st.tid + ")</small></span></div><span class="stop-time">" + st.time + "</span></div>").join("");
+      listEl.innerHTML = allS.map(st => '<div class="stop-row' + (st.passed ? ' passed' : '') + '"><div class="stop-left"><span class="stop-dot"></span><span>' + st.name + ' <small>(' + st.tid + ')</small></span></div><span class="stop-time">' + st.time + '</span></div>').join('');
     }
 
     function renderTrains(trains) {
@@ -1040,8 +1043,10 @@
         const isLeg1 = activeItinerary && t.id === activeItinerary.leg1Id;
         const isLeg2 = activeItinerary && t.id === activeItinerary.leg2Id;
         const isCand = candidateTrainIds.has(t.id);
-        if (hasFilter) {
-          if (!isLeg1 && !isLeg2 && !isCand) return;
+        if (activeItinerary) {
+          if (!isLeg1 && !isLeg2) return;
+        } else if (candidateTrainIds.size > 0) {
+          if (!isCand) return;
         } else {
           if (!t.isRunning || t.type !== "TGV") return;
         }
@@ -1051,7 +1056,7 @@
         const sLat = pos[0], sLng = pos[1], rot = pos[2] || t.bearing || 0;
         const cls = isLeg1 ? "train-marker me" : (isLeg2 ? "train-marker conn" : (t.delayMin > 5 ? "train-marker delayed" : "train-marker"));
         const lbl = t.number ? t.number.slice(-2) : "TR";
-        const html = "<div class="train-marker-wrap" style="transform: rotate(" + rot + "deg);"><div class="heading-arrow"></div><div class="" + cls + "" style="transform: rotate(-" + rot + "deg);">" + lbl + "</div></div>";
+        const html = '<div class="train-marker-wrap" style="transform: rotate(' + rot + 'deg);"><div class="heading-arrow"></div><div class="' + cls + '" style="transform: rotate(-' + rot + 'deg);">' + lbl + '</div></div>';
         const icon = L.divIcon({ className: "", html, iconSize: (isLeg1 || isLeg2) ? [34, 34] : [24, 24] });
 
         if (!markers[t.id]) {
