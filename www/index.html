@@ -28,7 +28,7 @@
       background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     }
-    #map { position: absolute; inset: 0; z-index: 1; background: #090d16; }
+    #map { position: absolute; inset: 0; z-index: 1; background: #141923; }
     .dark-osm-tiles { filter: invert(100%) hue-rotate(180deg) brightness(55%) contrast(85%) grayscale(80%); }
 
     .top-bar {
@@ -587,12 +587,12 @@
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
     const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
-    const map = L.map("map", { zoomControl: false, minZoom: 5.5, maxBounds: [[39.0, -8.5], [53.5, 13.0]], maxBoundsViscosity: 0.8 }).setView([46.6, 2.2], 6);
+    const map = L.map("map", { zoomControl: false, minZoom: 5.5, maxBounds: [[39.0, -8.5], [53.5, 13.0]], maxBoundsViscosity: 0.8, preferCanvas: true, renderer: L.canvas({ padding: 0.8 }) }).setView([46.6, 2.2], 6);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
       className: 'dark-osm-tiles',
-      maxZoom: 18, keepBuffer: 6, updateWhenIdle: false }).addTo(map);
+      maxZoom: 18, keepBuffer: 10, updateWhenIdle: false, updateWhenZooming: false, updateInterval: 80 }).addTo(map);
 
     let rfnLines = [];
     let railGraph = null;
