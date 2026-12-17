@@ -256,6 +256,85 @@
     .option-title { font-size: 12px !important; font-weight: 700; flex-shrink: 0; }
     .option-sub { font-size: 11px !important; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; margin: 0 !important; }
 
+  
+    .settings-group {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 13.5px;
+      color: var(--text);
+    }
+    .settings-row:last-child { border-bottom: none; }
+    .settings-row-stack {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 13.5px;
+    }
+    .settings-row-stack:last-child { border-bottom: none; }
+    .reminder-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 9px;
+    }
+    .ios-select {
+      flex: 1;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+      color-scheme: dark;
+    }
+    .ios-switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .ios-switch input { opacity: 0; width: 0; height: 0; }
+    .ios-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 28px;
+      transition: 0.2s;
+    }
+    .ios-slider:before {
+      position: absolute;
+      content: "";
+      height: 22px;
+      width: 22px;
+      left: 3px;
+      bottom: 3px;
+      background: white;
+      border-radius: 50%;
+      transition: 0.2s;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.35);
+    }
+    .ios-switch input:checked + .ios-slider { background: var(--green); }
+    .ios-switch input:checked + .ios-slider:before { transform: translateX(20px); }
+    .test-push-feedback {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 6px;
+      min-height: 16px;
+    }
+
   </style>
 </head>
 <body>
@@ -345,12 +424,52 @@
 
   <div class="modal" id="settings-modal">
     <div class="modal-card">
-      <h3>Paramètres du trajet</h3>
-      <label>URL du Worker Cloudflare</label>
-      <input type="url" id="worker-url" class="input-field" />
-      <label>Temps de marche minimum en gare (minutes)</label>
-      <input type="number" id="min-transfer-walk" class="input-field" min="2" max="45" value="6" />
-      <button class="btn btn-secondary" style="width:100%; margin-bottom:10px;" onclick="forceReloadCatalog()">🔄 Recharger les horaires du jour</button>
+      <h3>Paramètres</h3>
+
+      <div class="settings-group">
+        <div class="settings-row">
+          <span>Me notifier en cas de changement</span>
+          <label class="ios-switch">
+            <input type="checkbox" id="notify-changes" checked />
+            <span class="ios-slider"></span>
+          </label>
+        </div>
+
+        <div class="settings-row-stack">
+          <div style="font-size:13.5px;">Me rappeler</div>
+          <div class="reminder-controls">
+            <select id="reminder-minutes" class="ios-select">
+              <option value="0">Désactivé</option>
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+              <option value="45">45 min</option>
+              <option value="60">1 h</option>
+              <option value="75">1 h 15</option>
+              <option value="90">1 h 30</option>
+              <option value="120">2 h</option>
+            </select>
+            <span style="font-size:12.5px; color:var(--muted); white-space:nowrap;">avant le</span>
+            <select id="reminder-target" class="ios-select">
+              <option value="departure">Départ</option>
+              <option value="arrival">Arrivée</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <span>Marche min. en correspondance</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <input type="number" id="min-transfer-walk" class="input-field" min="2" max="45" value="6" style="width:68px; margin-bottom:0; padding:7px 9px; text-align:center;" />
+            <span style="font-size:12.5px; color:var(--muted);">min</span>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" style="width:100%; margin-bottom:4px;" onclick="testPushNotification()">🔔 Tester les notifications</button>
+      <div class="test-push-feedback" id="test-push-feedback"></div>
+
+      <button class="btn btn-secondary" style="width:100%; margin:8px 0 12px;" onclick="forceReloadCatalog()">🔄 Recharger les horaires du jour</button>
+
       <div class="btn-row">
         <button class="btn btn-secondary" onclick="closeSettings()">Annuler</button>
         <button class="btn btn-primary" onclick="saveSettings()">Enregistrer</button>
@@ -674,16 +793,29 @@
       if (!cap || !cap.Plugins || !cap.Plugins.PushNotifications) return;
       const PN = cap.Plugins.PushNotifications;
       try {
-        const perm = await PN.requestPermissions();
-        if (perm.receive !== "granted") return;
-        await PN.register();
-        PN.addListener("registration", (token) => {
+        // 1. Toujours attacher les listeners AVANT register()
+        await PN.addListener("registration", (token) => {
+          console.log("[PUSH] token reçu:", token && token.value);
           if (token && token.value) {
             window.apnsDeviceToken = token.value;
             localStorage.setItem("railpulse_apns_token", token.value);
+            // Si un train est déjà épinglé, on l enregistre tout de suite
+            const p = getPinnedTrip();
+            if (p && p.itinerary) syncPinToWorker(p.itinerary, true);
           }
         });
-      } catch (e) {}
+        await PN.addListener("registrationError", (err) => {
+          console.log("[PUSH] registrationError:", JSON.stringify(err));
+        });
+
+        // 2. Ensuite demander la permission puis s enregistrer
+        const perm = await PN.requestPermissions();
+        console.log("[PUSH] permission:", JSON.stringify(perm));
+        if (perm.receive !== "granted") return;
+        await PN.register();
+      } catch (e) {
+        console.log("[PUSH] err init:", e);
+      }
     }
 
     async function syncPinToWorker(itinerary, shouldRegister) {
@@ -706,7 +838,7 @@
         });
       } catch (e) {}
     }
-    initNativePush();
+    setTimeout(() => { console.log("[PUSH] initNativePush()"); initNativePush(); }, 1500);
 
     const PIN_KEY = "railpulse_pinned_trip_v1";
 
@@ -1347,12 +1479,17 @@
     }
 
     function openSettings() {
-      document.getElementById('worker-url').value = localStorage.getItem('railpulse_worker_url') || DEFAULT_WORKER;
-      document.getElementById('min-transfer-walk').value = localStorage.getItem('railpulse_min_walk') || '6';
-      document.getElementById('settings-modal').classList.add('open');
+      const notifyPref = localStorage.getItem("railpulse_notify_changes");
+      document.getElementById("notify-changes").checked = notifyPref === null ? true : notifyPref === "true";
+      document.getElementById("reminder-minutes").value = localStorage.getItem("railpulse_reminder_minutes") || "0";
+      document.getElementById("reminder-target").value = localStorage.getItem("railpulse_reminder_target") || "departure";
+      document.getElementById("min-transfer-walk").value = localStorage.getItem("railpulse_min_walk") || "6";
+      const fb = document.getElementById("test-push-feedback");
+      if (fb) fb.textContent = "";
+      document.getElementById("settings-modal").classList.add("open");
     }
     function closeSettings() {
-      document.getElementById('settings-modal').classList.remove('open');
+      document.getElementById("settings-modal").classList.remove("open");
     }
     function forceReloadCatalog() {
       localStorage.removeItem("railpulse_catalog_day");
@@ -1360,12 +1497,46 @@
       syncCatalogFromWorker().then(() => { refreshData(); closeSettings(); });
     }
     function saveSettings() {
-      const url = document.getElementById('worker-url').value.trim();
-      const walk = document.getElementById('min-transfer-walk').value.trim();
-      if (url) localStorage.setItem('railpulse_worker_url', url);
-      if (walk) localStorage.setItem('railpulse_min_walk', walk);
+      const notify = document.getElementById("notify-changes").checked;
+      const remMin = document.getElementById("reminder-minutes").value;
+      const remTarget = document.getElementById("reminder-target").value;
+      const walk = document.getElementById("min-transfer-walk").value.trim();
+      localStorage.setItem("railpulse_notify_changes", String(notify));
+      localStorage.setItem("railpulse_reminder_minutes", remMin);
+      localStorage.setItem("railpulse_reminder_target", remTarget);
+      if (walk) localStorage.setItem("railpulse_min_walk", walk);
       closeSettings();
       refreshData();
+    }
+    async function testPushNotification() {
+      const fb = document.getElementById("test-push-feedback");
+      const token = window.apnsDeviceToken || localStorage.getItem("railpulse_apns_token");
+      if (!token) {
+        fb.style.color = "var(--amber)";
+        fb.textContent = "Aucun token iPhone détecté (autorise les notifications).";
+        return;
+      }
+      fb.style.color = "var(--muted)";
+      fb.textContent = "Envoi en cours...";
+      const workerUrl = localStorage.getItem("railpulse_worker_url") || DEFAULT_WORKER;
+      try {
+        const res = await fetch(workerUrl + "?push=test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deviceToken: token, isSandbox: true })
+        });
+        const data = await res.json();
+        if (res.ok && data.status === "ok") {
+          fb.style.color = "var(--green)";
+          fb.textContent = "✅ Notification envoyée ! Verrouille ton iPhone pour la voir.";
+        } else {
+          fb.style.color = "var(--red)";
+          fb.textContent = "Échec APNs (" + (data.apns ? data.apns.status : res.status) + ").";
+        }
+      } catch (e) {
+        fb.style.color = "var(--red)";
+        fb.textContent = "Erreur réseau lors du test.";
+      }
     }
 
     refreshData();
