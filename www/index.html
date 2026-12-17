@@ -592,8 +592,7 @@
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
       className: 'dark-osm-tiles',
-      maxZoom: 18
-    }).addTo(map);
+      maxZoom: 18, keepBuffer: 6, updateWhenIdle: false }).addTo(map);
 
     let rfnLines = [];
     let railGraph = null;
