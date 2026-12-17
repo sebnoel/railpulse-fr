@@ -759,6 +759,7 @@
     const markers = {};
     let followTrain = false;
     let isProgrammaticMove = false;
+    map.on("zoomstart", () => { if (!isProgrammaticMove) followTrain = false; });
     map.on("dragstart", () => {
       if (!isProgrammaticMove) followTrain = false;
     });
@@ -766,7 +767,7 @@
       const tr = allTrains.find(t => t.id === trainId);
       if (!tr || !tr.isRunning) return;
       const nowSec = Math.floor(Date.now() / 1000);
-      const pos = getTrainRailPosition(tr, nowSec);
+      const cFoc = getExactCarsOnPolyline(tr, nowSec, 3, 24); const aFoc = cFoc[1] || cFoc[0]; const pos = [aFoc.lat, aFoc.lng, aFoc.brg];
       isProgrammaticMove = true;
       if (zoomLevel && map.getZoom() < zoomLevel) {
         map.flyTo([pos[0], pos[1]], zoomLevel, { animate: true, duration: 1.4, easeLinearity: 0.25 });
@@ -1835,9 +1836,10 @@
       if (!activeItinerary || !allTrains.length || !followTrain || isProgrammaticMove) return;
       const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
       if (!t1 || !t1.isRunning) return;
-      const pos = getTrainRailPosition(t1, Date.now() / 1000);
+      const cPan = getExactCarsOnPolyline(t1, Date.now() / 1000, 3, 24);
+      const aPan = cPan[1] || cPan[0];
       isProgrammaticMove = true;
-      map.panTo([pos[0], pos[1]], { animate: true, duration: 0.9, easeLinearity: 0.25 });
+      map.panTo([aPan.lat, aPan.lng], { animate: true, duration: 0.9, easeLinearity: 0.25 });
       setTimeout(() => { isProgrammaticMove = false; }, 950);
     }, 1000);
   </script>
