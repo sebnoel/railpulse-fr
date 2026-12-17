@@ -586,7 +586,8 @@
 
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
-    const map = L.map('map', { zoomControl: false }).setView([47.5, 0.5], 6);
+    const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
+    const map = L.map("map", { zoomControl: false, minZoom: 5.5, maxBounds: [[39.0, -8.5], [53.5, 13.0]], maxBoundsViscosity: 0.8 }).setView([46.6, 2.2], 6);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
@@ -2333,9 +2334,15 @@
   
     window.applyZoomSlider = function(val) {
       if (typeof map === "undefined" || !map) return;
-      const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
+      const minZ = 5.5;
       const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
-      let z = val === "max" ? maxZ : (val === "min" ? minZ : parseFloat(val));
+      if (val === "min" && typeof FRANCE_BOUNDS !== "undefined") {
+        map.fitBounds(FRANCE_BOUNDS, { padding: [18, 18], animate: true });
+        const range = document.getElementById("zoom-range");
+        if (range) range.value = String(minZ);
+        return;
+      }
+      let z = val === "max" ? maxZ : parseFloat(val);
       if (isFinite(z)) map.setZoom(z, { animate: val === "max" || val === "min" });
       const range = document.getElementById("zoom-range");
       if (range) range.value = String(z);
@@ -2365,7 +2372,7 @@
         L.DomEvent.disableScrollPropagation(wrap);
       }
 
-      const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
+      const minZ = 5.5;
       const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
       range.min = String(minZ);
       range.max = String(maxZ);
