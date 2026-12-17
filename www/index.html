@@ -410,6 +410,7 @@
       <div class="metric-box">
         <div class="metric-label">Prochain arrêt</div>
         <div class="metric-val" id="ui-next-stop">--</div>
+        <div id="ui-next-stop-in" style="font-size:10.5px; color:var(--green); font-weight:600; margin-top:2px;">--</div>
       </div>
       <div class="metric-box">
         <div class="metric-label">Arrivée finale</div>
@@ -1397,6 +1398,19 @@
       const t1 = trains.find(t => t.id === activeItinerary.leg1Id);
       if (!t1) return;
       const t2 = activeItinerary.leg2Id ? trains.find(t => t.id === activeItinerary.leg2Id) : null;
+      const nextStopObj = (t1.stops || []).find(s => s.ts > Math.floor(Date.now() / 1000));
+      const inEl = document.getElementById("ui-next-stop-in");
+      if (inEl) {
+        if (nextStopObj && nextStopObj.ts) {
+          const diffSec = Math.max(0, nextStopObj.ts - Math.floor(Date.now() / 1000));
+          const hh = String(Math.floor(diffSec / 3600)).padStart(2, "0");
+          const mm = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
+          inEl.textContent = "Dans " + hh + ":" + mm;
+        } else {
+          inEl.textContent = "";
+        }
+      }
+      
 
       drawTrainPolyline(t1, "#10b981", activeItinerary.transferStation);
       if (t2) drawTrainPolyline(t2, "#a855f7", activeItinerary.transferStation);
