@@ -1053,34 +1053,74 @@
 
       const selectTrainByCoords = (latitude, longitude, sourceLabel) => {
         const nowSec = Math.floor(Date.now() / 1000);
-        let bestTrain = null;
-        let bestKm = Infinity;
+        const nearby = [];
         allTrains.forEach(t => {
           if (!t.isRunning) return;
           const p = getTrainRailPosition(t, nowSec);
           const d = distKm(latitude, longitude, p[0], p[1]);
-          if (d < bestKm) { bestKm = d; bestTrain = t; }
+          if (d <= 20) {
+            nearby.push({ t, d });
+          }
         });
-        if (!bestTrain) {
-          showStatusToast("Aucun train en circulation dans les données.");
+        nearby.sort((a, b) => a.d - b.d);
+
+        if (nearby.length === 0) {
+          showStatusToast("Aucun train en circulation à moins de 20 km (" + sourceLabel + ").");
           return;
         }
-        if (bestKm > 15) {
-          showStatusToast("Train le plus proche : " + bestTrain.id + " à " + Math.round(bestKm) + " km (" + sourceLabel + ").");
-          return;
+
+        // Alimenter proposedOptions pour que le clic sur un élément ouvre et épingle le bon train
+        proposedOptions = nearby.slice(0, 8).map(item => {
+          const t = item.t;
+          const orig = t.origin || (t.stops && t.stops[0] && t.stops[0].name) || "";
+          const dest = t.destination || (t.stops && t.stops[t.stops.length - 1] && t.stops[t.stops.length - 1].name) || "";
+          const kmLabel = item.d < 1 ? (Math.round(item.d * 1000) + " m") : (item.d.toFixed(1) + " km");
+          return {
+            type: "direct",
+            leg1Id: t.id,
+            leg2Id: null,
+            transferStation: null,
+            originName: orig,
+            destName: dest,
+            depTime: "",
+            arrTime: "",
+            depTs: 0,
+            marginMin: null,
+            label: t.id,
+            sub: orig + " → " + dest,
+            delayMin: t.delayMin || 0,
+            kmLabel: kmLabel
+          };
+        });
+
+        const panel = document.getElementById("dropdown-panel");
+        if (panel) {
+          panel.innerHTML = proposedOptions.map((opt, idx) => {
+            const bCls = opt.delayMin > 5 ? "warn" : "ok";
+            const distTxt = opt.kmLabel + (opt.delayMin > 0 ? " · +" + opt.delayMin + "m" : "");
+            return "<div class="option-item" onclick="pickNearbyTrain(" + idx + ")"><div><div class="option-title">" + opt.label + "</div><div class="option-sub">" + opt.sub + "</div></div><span class="badge " + bCls + "">" + distTxt + "</span></div>";
+          }).join("");
+          panel.classList.add("open");
         }
+      };
+
+      window.pickNearbyTrain = (idx) => {
+        const opt = proposedOptions[idx];
+        if (!opt) return;
+        const tr = allTrains.find(t => t.id === opt.leg1Id);
+        if (!tr) return;
         activeItinerary = {
-          leg1Id: bestTrain.id,
+          leg1Id: tr.id,
           leg2Id: null,
           transferStation: null,
-          originName: bestTrain.origin || (bestTrain.stops && bestTrain.stops[0] && bestTrain.stops[0].name) || "",
-          destName: bestTrain.destination || (bestTrain.stops && bestTrain.stops[bestTrain.stops.length - 1] && bestTrain.stops[bestTrain.stops.length - 1].name) || ""
+          originName: opt.originName,
+          destName: opt.destName
         };
         localStorage.setItem(PIN_KEY, JSON.stringify({
           day: new Date().toISOString().slice(0, 10),
           itinerary: activeItinerary,
-          lastDelayMin: bestTrain.delayMin || 0,
-          lastAlert: bestTrain.officialAlert || ""
+          lastDelayMin: tr.delayMin || 0,
+          lastAlert: tr.officialAlert || ""
         }));
         syncPinToWorker(activeItinerary, true);
         const panel = document.getElementById("dropdown-panel");
@@ -1091,7 +1131,7 @@
         updatePinBtn();
         renderTrains(allTrains);
         followTrain = true;
-        smoothFocusOnTrain(bestTrain.id, 10);
+        smoothFocusOnTrain(tr.id, 10);
       };
 
       const runPhoneGeo = () => {
