@@ -626,7 +626,7 @@
       const nodes = [];
       const adj = [];
       const grid = new Map();
-      const CELL = 0.0005;
+      const CELL = 0.002;
 
       function getOrCreateNode(lng, lat) {
         const gx = Math.floor(lng / CELL);
@@ -638,7 +638,7 @@
             for (let k = 0; k < bucket.length; k++) {
               const id = bucket[k];
               const n = nodes[id];
-              if (Math.abs(n[0] - lng) < 0.0002 && Math.abs(n[1] - lat) < 0.0002) return id;
+              if (Math.abs(n[0] - lng) < 0.001 && Math.abs(n[1] - lat) < 0.001) return id;
             }
           }
         }
@@ -728,7 +728,7 @@
       const open = [{ id: startId, f: railGraph.haversineKm(railGraph.nodes[startId], railGraph.nodes[endId]) }];
       let iterations = 0;
 
-      while (open.length > 0 && iterations < 25000) {
+      while (open.length > 0 && iterations < 150000) {
         iterations++;
         let bestIdx = 0;
         for (let i = 1; i < open.length; i++) {
