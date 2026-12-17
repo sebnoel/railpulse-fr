@@ -1730,6 +1730,10 @@
 
     
     function getExactCarsOnPolyline(t, nowSec, carCount = 3, carPx = 24) {
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000) {
+        const pFix = snapToRail(window._wifiTrainFix.lon, window._wifiTrainFix.lat);
+        return Array.from({ length: carCount }, () => ({ lat: pFix[0], lng: pFix[1], brg: t.bearing || 0 }));
+      }
       if (!t || !t.stops || t.stops.length < 2) {
         return [{ lat: t.lat, lng: t.lng, brg: t.bearing || 0 }];
       }
@@ -2045,7 +2049,7 @@
       // Recalage GPS/5G du téléphone si à l arrêt ou très proche d une gare
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(pos => {
-          if (pos && pos.coords && (pos.coords.accuracy <= 300 || (pos.coords.speed !== null && pos.coords.speed < 2))) {
+          if (pos && pos.coords && (pos.coords.accuracy <= 1000 || (pos.coords.speed !== null && pos.coords.speed < 2))) {
             window._wifiTrainFix = {
               lat: pos.coords.latitude,
               lon: pos.coords.longitude,
