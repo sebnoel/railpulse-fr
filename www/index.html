@@ -753,6 +753,7 @@
         updatePinBtn();
         if (allTrains && allTrains.length > 0) {
           analyzeActiveItinerary(allTrains);
+          centerOnItinerary();
         }
       }
     }
@@ -1264,6 +1265,8 @@
             });
           });
           allTrains = merged;
+          restorePinnedTripOnLoad();
+          checkPinnedStatusChange(allTrains);
           if (Array.isArray(data.stations) && data.stations.length > 0) {
             allStations = data.stations;
           }
