@@ -1663,10 +1663,21 @@
       const inEl = document.getElementById("ui-next-stop-in");
       if (inEl) {
         if (nextStopObj && nextStopObj.ts) {
-          const diffSec = Math.max(0, nextStopObj.ts - Math.floor(Date.now() / 1000));
-          const hh = String(Math.floor(diffSec / 3600)).padStart(2, "0");
-          const mm = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
-          inEl.textContent = "Dans " + hh + ":" + mm;
+          const nowSec = Math.floor(Date.now() / 1000);
+          const diffSec = nextStopObj.ts - nowSec;
+          const wifiOk = window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000;
+          const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
+
+          if (distNext <= 0.5) {
+            const earlyMin = Math.floor(diffSec / 60);
+            inEl.textContent = earlyMin >= 1 ? ("Arrivé (" + earlyMin + " min d'avance)") : "En gare";
+          } else if (diffSec > 0) {
+            const hh = String(Math.floor(diffSec / 3600)).padStart(2, "0");
+            const mm = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
+            inEl.textContent = "Dans " + hh + ":" + mm;
+          } else {
+            inEl.textContent = "À quai";
+          }
         } else {
           inEl.textContent = "";
         }
