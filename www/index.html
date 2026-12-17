@@ -353,6 +353,16 @@
       min-height: 16px;
     }
 
+    .same-line-dot {
+      width: 14px;
+      height: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.82;
+      pointer-events: auto;
+      filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6));
+    }
   </style>
 </head>
 <body>
@@ -520,6 +530,7 @@
     map.createPane("highlightPane"); map.getPane("highlightPane").style.zIndex = 450;
     map.createPane("hiPane"); map.getPane("hiPane").style.zIndex = 450;
     const routeLayerGroup = L.layerGroup().addTo(map);
+    const sameLineLayer = L.layerGroup().addTo(map);
 
     // Initialisation par défaut : aujourd'hui, prochaine heure pleine
     function initDefaultTime() {
@@ -772,6 +783,7 @@
       activeItinerary = null; if (typeof updateTopBarMode === "function") updateTopBarMode();
       candidateTrainIds.clear();
       routeLayerGroup.clearLayers();
+      if (typeof sameLineLayer !== "undefined") sameLineLayer.clearLayers();
       document.getElementById('dropdown-panel').classList.remove('open');
       const sh = document.getElementById('sheet'); if (sh) { sh.classList.add('visible'); sh.style.display = 'flex'; }
       renderTrains(allTrains);
@@ -1750,7 +1762,63 @@
       return `<svg width="${w}" height="${h}" viewBox="0 0 14 28" overflow="visible" style="transform:rotate(${brg}deg);${glow}"><defs><linearGradient id="beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="${color}" stop-opacity="0.7"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${body}</svg>`;
     }
 
+    
+    function renderSameLineTrains(trains) {
+      if (typeof sameLineLayer === "undefined") return;
+      sameLineLayer.clearLayers();
+      if (!activeItinerary || !activeItinerary.leg1Id || !Array.isArray(trains)) return;
+
+      const myTrain = trains.find(t => t.id === activeItinerary.leg1Id);
+      if (!myTrain || !Array.isArray(myTrain.stops) || myTrain.stops.length === 0) return;
+
+      const myStops = new Set(
+        myTrain.stops.map(s => String(s.name || "").toLowerCase().trim()).filter(Boolean)
+      );
+      const nowSec = Math.floor(Date.now() / 1000);
+
+      trains.forEach(t => {
+        if (!t.isRunning || t.id === activeItinerary.leg1Id || t.id === activeItinerary.leg2Id) return;
+        if (!Array.isArray(t.stops) || t.stops.length === 0) return;
+
+        // Compter les gares en commun avec le train suivi
+        let common = 0;
+        for (let i = 0; i < t.stops.length; i++) {
+          const n = String(t.stops[i].name || "").toLowerCase().trim();
+          if (n && myStops.has(n)) {
+            common++;
+            if (common >= 2) break;
+          }
+        }
+        if (common < 2) return;
+
+        const pos = getTrainRailPosition(t, nowSec);
+        if (!pos || !isFinite(pos[0]) || !isFinite(pos[1])) return;
+
+        // Calculer l orientation (cap) du train à partir de sa position +20s
+        const posNext = getTrainRailPosition(t, nowSec + 20);
+        let angle = 0;
+        if (posNext && (posNext[0] !== pos[0] || posNext[1] !== pos[1])) {
+          const dy = posNext[0] - pos[0];
+          const dx = (posNext[1] - pos[1]) * Math.cos(pos[0] * Math.PI / 180);
+          angle = (Math.atan2(dx, dy) * 180) / Math.PI;
+        }
+
+        const color = (t.delayMin || 0) > 5 ? "#ef4444" : (t.isTgv !== false ? "#10b981" : "#38bdf8");
+        const icon = L.divIcon({
+          className: "same-line-dot",
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+          html: `<svg width="14" height="14" viewBox="0 0 14 14" style="transform: rotate(${angle}deg);"><circle cx="7" cy="7" r="5" fill="${color}" fill-opacity="0.28"/><path d="M7 1.5 L10.5 11 L7 8.8 L3.5 11 Z" fill="${color}" stroke="#0f172a" stroke-width="0.8"/></svg>`
+        });
+
+        L.marker([pos[0], pos[1]], { icon, zIndexOffset: 200 })
+          .bindTooltip(`${t.id} (${(t.delayMin || 0) > 0 ? "+" + t.delayMin + " min" : "à l'heure"})`, { direction: "top", offset: [0, -6] })
+          .addTo(sameLineLayer);
+      });
+    }
+
     function renderTrains(trains) {
+      if (typeof renderSameLineTrains === "function") renderSameLineTrains(trains);
       const visibleIds = new Set();
       const nowSec = Math.floor(Date.now() / 1000);
       const hasFilter = Boolean(activeItinerary) || candidateTrainIds.size > 0;
