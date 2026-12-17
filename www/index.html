@@ -1895,8 +1895,8 @@
         const visibleCenterY = (topSafe + bottomSafe) * 0.5;
         const safeW = sz.x - marginX * 2;
         const safeH = bottomSafe - topSafe;
-        const targetX = sz.x * 0.5 - vx * (safeW * 0.38);
-        const targetY = visibleCenterY - vy * (safeH * 0.38);
+        const targetX = sz.x * 0.5 - vx * (safeW * 0.5);
+        const targetY = visibleCenterY - vy * (safeH * 0.5);
 
         const dx = Math.round(pt.x - targetX);
         const dy = Math.round(pt.y - targetY);
