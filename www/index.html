@@ -144,6 +144,12 @@
     .badge.ok { background: rgba(16, 185, 129, 0.2); color: var(--green); border: 1px solid rgba(16,185,129,0.4); }
     .badge.warn { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245,158,11,0.4); }
     .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
+    .sheet-close-btn {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      background: rgba(148,163,184,0.16); border: 1px solid rgba(148,163,184,0.3);
+      color: var(--text); font-size: 16px; line-height: 1;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
 
     .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 9px; }
     .metric-box {
@@ -283,7 +289,10 @@
           <div class="train-title" id="ui-train-id">Choisissez un trajet ci-dessus</div>
           <div class="train-sub" id="ui-route">Indiquez votre départ et votre destination pour voir les trains en direct</div>
         </div>
-        <span class="badge ok" id="ui-status-badge">--</span>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <span class="badge ok" id="ui-status-badge">--</span>
+          <button class="sheet-close-btn" onclick="closeTrainCard(event)" title="Fermer">×</button>
+        </div>
       </div>
     </div>
 
@@ -633,6 +642,19 @@
         brg = (Math.atan2(Math.sin(dLng)*Math.cos(lat2), Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLng))*180/Math.PI + 360) % 360;
       }
       return [p1[0], p1[1], Math.round(brg)];
+    }
+
+    function closeTrainCard(e) {
+      if (e) e.stopPropagation();
+      activeItinerary = null;
+      routeLayerGroup.clearLayers();
+      const sh = document.getElementById("sheet");
+      if (sh) { sh.classList.remove("visible", "expanded"); sh.style.display = "none"; }
+      if (proposedOptions.length > 0) {
+        document.getElementById("dropdown-panel").classList.add("open");
+      }
+      renderTrains(allTrains);
+      centerOnItinerary();
     }
 
     function toggleSheet() {
