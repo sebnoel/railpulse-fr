@@ -751,6 +751,9 @@
         const sh = document.getElementById("sheet");
         if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; }
         updatePinBtn();
+        if (allTrains && allTrains.length > 0) {
+          analyzeActiveItinerary(allTrains);
+        }
       }
     }
 
