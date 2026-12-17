@@ -1098,7 +1098,7 @@
           panel.innerHTML = proposedOptions.map((opt, idx) => {
             const bCls = opt.delayMin > 5 ? "warn" : "ok";
             const distTxt = opt.kmLabel + (opt.delayMin > 0 ? " · +" + opt.delayMin + "m" : "");
-            return "<div class="option-item" onclick="pickNearbyTrain(" + idx + ")"><div><div class="option-title">" + opt.label + "</div><div class="option-sub">" + opt.sub + "</div></div><span class="badge " + bCls + "">" + distTxt + "</span></div>";
+            return `<div class="option-item" onclick="pickNearbyTrain(${idx})"><div><div class="option-title">${opt.label}</div><div class="option-sub">${opt.sub}</div></div><span class="badge ${bCls}">${distTxt}</span></div>`;
           }).join("");
           panel.classList.add("open");
         }
