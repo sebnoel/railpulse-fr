@@ -666,6 +666,48 @@
     }
 
     
+    
+    window.apnsDeviceToken = localStorage.getItem("railpulse_apns_token") || null;
+
+    async function initNativePush() {
+      const cap = window.Capacitor;
+      if (!cap || !cap.Plugins || !cap.Plugins.PushNotifications) return;
+      const PN = cap.Plugins.PushNotifications;
+      try {
+        const perm = await PN.requestPermissions();
+        if (perm.receive !== "granted") return;
+        await PN.register();
+        PN.addListener("registration", (token) => {
+          if (token && token.value) {
+            window.apnsDeviceToken = token.value;
+            localStorage.setItem("railpulse_apns_token", token.value);
+          }
+        });
+      } catch (e) {}
+    }
+
+    async function syncPinToWorker(itinerary, shouldRegister) {
+      const token = window.apnsDeviceToken;
+      if (!token) return;
+      const workerUrl = localStorage.getItem("railpulse_worker_url") || DEFAULT_WORKER;
+      const endpoint = workerUrl + (shouldRegister ? "?push=register" : "?push=unregister");
+      const trainId = itinerary ? itinerary.leg1Id : "";
+      const trainNumber = (trainId.match(/(\d{4,6})/) || [])[1] || "";
+      try {
+        await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            deviceToken: token,
+            trainId,
+            trainNumber,
+            isSandbox: true
+          })
+        });
+      } catch (e) {}
+    }
+    initNativePush();
+
     const PIN_KEY = "railpulse_pinned_trip_v1";
 
     function getPinnedTrip() {
@@ -674,7 +716,8 @@
         if (!raw) return null;
         const p = JSON.parse(raw);
         const today = new Date().toISOString().slice(0, 10);
-        if (p.day !== today) { localStorage.removeItem(PIN_KEY); return null; }
+        if (p.day !== today) { localStorage.removeItem(PIN_KEY);
+        syncPinToWorker(existing.itinerary, false); return null; }
         return p;
       } catch (e) { return null; }
     }
@@ -720,6 +763,7 @@
           lastAlert: t1 ? (t1.officialAlert || "") : ""
         }));
       }
+      syncPinToWorker(activeItinerary, Boolean(getPinnedTrip()));
       updatePinBtn();
     }
 
