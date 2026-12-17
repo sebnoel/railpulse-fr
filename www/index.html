@@ -666,7 +666,7 @@
 
         lines.forEach(coords => {
           if (!coords || coords.length < 2) return;
-          const step = coords.length > 40 ? 3 : (coords.length > 15 ? 2 : 1);
+          const step = 1;
           let prevId = getOrCreateNode(coords[0][0], coords[0][1]);
           for (let i = step; i < coords.length; i += step) {
             const c = coords[i];
@@ -783,13 +783,14 @@
           if (allTrains.length > 0) restorePinnedTripOnLoad();
           checkPinnedStatusChange(allTrains);
           renderTrains(allTrains);
-          L.geoJSON(data, {
+          window.rfnLayer = L.geoJSON(data, {
             style: function(feature) {
               const type = (feature.properties && feature.properties.type_ligne) || '';
               const isLGV = type.toLowerCase().includes('grande vitesse');
               return { color: isLGV ? '#f97316' : '#38bdf8', weight: isLGV ? 3 : 1.5, opacity: 0.72 };
             }
           }).addTo(map);
+          if (activeItinerary && map.hasLayer(window.rfnLayer)) map.removeLayer(window.rfnLayer);
         }
       })
       .catch(() => {});
@@ -1101,6 +1102,13 @@
     }
 
     function updateTopBarMode() {
+      if (window.rfnLayer) {
+        if (activeItinerary) {
+          if (map.hasLayer(window.rfnLayer)) map.removeLayer(window.rfnLayer);
+        } else {
+          if (!map.hasLayer(window.rfnLayer)) window.rfnLayer.addTo(map);
+        }
+      }
       const tb = document.querySelector(".top-bar");
       if (tb) tb.classList.toggle("tracking", Boolean(activeItinerary));
     }
@@ -1921,15 +1929,25 @@
     function smoothRouteCoords(coords, iterations) {
       if (!Array.isArray(coords) || coords.length < 3) return coords;
       let pts = coords;
-      const iters = iterations || 2;
+      const iters = iterations || 1;
       for (let it = 0; it < iters; it++) {
         const next = [pts[0]];
-        for (let i = 0; i < pts.length - 1; i++) {
-          const p0 = pts[i];
-          const p1 = pts[i + 1];
-          if (!Array.isArray(p0) || !Array.isArray(p1)) continue;
-          next.push([p0[0] * 0.75 + p1[0] * 0.25, p0[1] * 0.75 + p1[1] * 0.25]);
-          next.push([p0[0] * 0.25 + p1[0] * 0.75, p0[1] * 0.25 + p1[1] * 0.75]);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+          if (!Array.isArray(p0) || !Array.isArray(p1) || !Array.isArray(p2)) continue;
+          const v1x = p1[0] - p0[0], v1y = p1[1] - p0[1];
+          const v2x = p2[0] - p1[0], v2y = p2[1] - p1[1];
+          const n1 = Math.hypot(v1x, v1y), n2 = Math.hypot(v2x, v2y);
+          if (n1 === 0 || n2 === 0) { next.push(p1); continue; }
+          const cosA = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (n1 * n2)));
+          const angleDeg = Math.acos(cosA) * 180 / Math.PI;
+          // Ligne droite (< 10°) : on garde le point brut sans subdiviser
+          if (angleDeg < 10) {
+            next.push(p1);
+          } else {
+            next.push([p0[0] * 0.25 + p1[0] * 0.75, p0[1] * 0.25 + p1[1] * 0.75]);
+            next.push([p1[0] * 0.75 + p2[0] * 0.25, p1[1] * 0.75 + p2[1] * 0.25]);
+          }
         }
         next.push(pts[pts.length - 1]);
         pts = next;
