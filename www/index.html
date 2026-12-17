@@ -1799,6 +1799,19 @@
         const pos = getTrainRailPosition(t, nowSec);
         if (!pos || !isFinite(pos[0]) || !isFinite(pos[1])) return;
 
+        // Vérifier que le train est bien physiquement sur le tracé de ton train (distance <= 3 km)
+        let onMyRoute = false;
+        if (typeof myTrain.routeCoords === "object" && Array.isArray(myTrain.routeCoords) && myTrain.routeCoords.length > 0) {
+          for (let k = 0; k < myTrain.routeCoords.length; k += Math.max(1, Math.floor(myTrain.routeCoords.length / 120))) {
+            const rc = myTrain.routeCoords[k];
+            if (Array.isArray(rc) && distKm(pos[0], pos[1], rc[0], rc[1]) <= 3) {
+              onMyRoute = true;
+              break;
+            }
+          }
+          if (!onMyRoute) return;
+        }
+
         // Calculer l orientation (cap) du train à partir de sa position +20s
         const posNext = getTrainRailPosition(t, nowSec + 20);
         let angle = 0;
@@ -1808,12 +1821,12 @@
           angle = (Math.atan2(dx, dy) * 180) / Math.PI;
         }
 
-        const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#f59e0b";
+        const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#10b981";
         const icon = L.divIcon({
           className: "same-line-dot",
           iconSize: [28, 16],
           iconAnchor: [14, 8],
-          html: `<svg width="28" height="16" viewBox="0 0 28 16" style="transform: rotate(${angle - 90}deg);"><rect x="2" y="3.5" width="24" height="9" rx="4.5" fill="${color}" stroke="#0f172a" stroke-width="1.8"/><path d="M21 5 L25.5 8 L21 11 Z" fill="#0f172a"/></svg>`
+          html: `<svg width="28" height="16" viewBox="0 0 28 16" style="transform: rotate(${angle - 90}deg);"><rect x="2" y="3.5" width="24" height="9" rx="4.5" fill="${color}" stroke="#ffffff" stroke-width="2.2"/><path d="M21 5 L25.5 8 L21 11 Z" fill="#ffffff"/></svg>`
         });
 
         L.marker([pos[0], pos[1]], { icon, zIndexOffset: 450 })
