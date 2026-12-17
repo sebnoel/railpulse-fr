@@ -1795,7 +1795,7 @@
         return Array.from({ length: carCount }, () => ({ lat: pFix[0], lng: pFix[1], brg: Math.round(fixBrg) }));
       }
       if (!t || !t.stops || t.stops.length < 2) {
-        return [{ lat: t.lat, lng: t.lng, brg: t.bearing || 0 }];
+        return [{ lat: t.lat, lng: t.lng, brg: Math.round((window._lastValidBrg && window._lastValidBrg[t.id]) || t.bearing || 0) }];
       }
       if (!t.isRunning) {
         const [lat0, lng0] = snapToRail(t.stops[0].lng, t.stops[0].lat);
@@ -1812,7 +1812,7 @@
       const _manDep2 = window._manualDepartedMap && window._manualDepartedMap[t.id];
       if (stA && nowSec >= stA.ts && nowSec < dwellEnd2 && nextIdx > 0 && !(_manDep2 && _manDep2.stopTs === stA.ts)) {
         const pStay2 = snapToRail(stA.lng, stA.lat);
-        return Array.from({ length: carCount }, () => ({ lat: pStay2[0], lng: pStay2[1], brg: t.bearing || 0 }));
+        return Array.from({ length: carCount }, () => ({ lat: pStay2[0], lng: pStay2[1], brg: Math.round((window._lastValidBrg && window._lastValidBrg[t.id]) || t.bearing || 0) }));
       }
       if (stB.ts <= stA.ts) {
         const p = snapToRail(stA.lng, stA.lat);
@@ -2104,7 +2104,7 @@
           // Si le Wi-Fi SNCF répond bien (< 10s), on le garde prioritaire
           if (Date.now() - window._lastWifiSuccessMs < 10000) return;
           // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 1500 m)
-          if (pos.coords.accuracy && pos.coords.accuracy > 1000) return;
+          if (pos.coords.accuracy && pos.coords.accuracy > 1500) return;
           window._wifiTrainFix = {
             lat: pos.coords.latitude,
             lon: pos.coords.longitude,
