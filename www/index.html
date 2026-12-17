@@ -882,8 +882,8 @@
             const hIdx2 = f2.t.stops.findIndex((s, idx) => idx < f2.dIdx && isSameStation(s.name, hub1.name));
             if (hIdx2 === -1) return;
             const hub2 = f2.t.stops[hIdx2];
-            const margin = Math.round((hub2.ts - hub1.ts) / 60);
-            if (margin < 3 || margin > 120) return;
+            const margin = Math.round(((hub2.depTs || hub2.ts) - hub1.ts) / 60);
+            if (margin < -15 || margin > 180) return;
 
             const directD = distKm(f1.oStop.lat, f1.oStop.lng, f2.dStop.lat, f2.dStop.lng);
             const viaD = distKm(f1.oStop.lat, f1.oStop.lng, hub1.lat, hub1.lng) + distKm(hub1.lat, hub1.lng, f2.dStop.lat, f2.dStop.lng);
@@ -1008,7 +1008,7 @@
         document.getElementById("ui-next-stop").textContent = t1.nextStop;
         document.getElementById("ui-eta").textContent = dStop ? dStop.time : t2.eta;
         if (s1 && s2) {
-          const m = Math.round((s2.ts - s1.ts) / 60);
+          const m = Math.round(((s2.depTs || s2.ts) - s1.ts) / 60);
           badge.className = m >= minWalk + 5 ? "badge ok" : (m >= minWalk ? "badge warn" : "badge danger");
           badge.textContent = m >= minWalk ? "Corresp. OK" : "Risque raté";
           connEl.style.color = m >= minWalk ? "var(--green)" : "var(--red)";
