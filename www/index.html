@@ -1549,7 +1549,7 @@
         const a = train.stops[i], b = train.stops[i + 1];
         const seg = computeRailSegment(a.lat, a.lng, b.lat, b.lng);
         const passed = a.passed && b.passed;
-        L.polyline(seg, { pane: "hiPane", color: passed ? "#94a3b8" : color, weight: passed ? 4 : 6, opacity: 0.95 }).addTo(routeLayerGroup);
+        L.polyline(seg, { pane: "hiPane", color: passed ? "#94a3b8" : color, weight: passed ? 4 : 6, opacity: 0.95 , lineJoin: "round", lineCap: "round"}).addTo(routeLayerGroup);
       }
       train.stops.forEach((st, idx) => {
         const isTr = transferName && isSameStation(st.name, transferName);
@@ -1833,6 +1833,26 @@
           .bindTooltip(`${t.id} (${(t.delayMin || 0) > 0 ? "+" + t.delayMin + " min" : "à l'heure"})`, { direction: "top", offset: [0, -6] })
           .addTo(sameLineLayer);
       });
+    }
+
+    
+    function smoothRouteCoords(coords, iterations) {
+      if (!Array.isArray(coords) || coords.length < 3) return coords;
+      let pts = coords;
+      const iters = iterations || 2;
+      for (let it = 0; it < iters; it++) {
+        const next = [pts[0]];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[i];
+          const p1 = pts[i + 1];
+          if (!Array.isArray(p0) || !Array.isArray(p1)) continue;
+          next.push([p0[0] * 0.75 + p1[0] * 0.25, p0[1] * 0.75 + p1[1] * 0.25]);
+          next.push([p0[0] * 0.25 + p1[0] * 0.75, p0[1] * 0.25 + p1[1] * 0.75]);
+        }
+        next.push(pts[pts.length - 1]);
+        pts = next;
+      }
+      return pts;
     }
 
     function renderTrains(trains) {
