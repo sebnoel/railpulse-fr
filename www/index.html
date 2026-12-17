@@ -519,6 +519,7 @@
     <div class="alert-box safe" id="ui-risk-box">
       <span>✅</span>
       <div id="ui-risk-text">Prêt à analyser votre itinéraire en temps réel.</div>
+    <button id="departed-now-btn" onclick="markTrainDepartedNow(event)" style="display:none;width:100%;margin-top:4px;margin-bottom:6px;background:rgba(16,185,129,0.2);border:1px solid rgba(16,185,129,0.55);color:#a7f3d0;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer;">🚀 Le train vient de partir</button>
     </div>
 
     <div class="stops-container" id="ui-stops-list"></div>
@@ -901,7 +902,8 @@
       const stA = t.stops[Math.max(0, nextIdx - 1)], stB = t.stops[nextIdx];
       // Si le train est en gare (fenêtre d arrêt : depTs si dispo, sinon 120s après l heure d arrivée stA.ts)
       const dwellEnd = (stA && stA.depTs) ? stA.depTs : (stA ? stA.ts + 120 : 0);
-      if (stA && nowSec >= stA.ts && nowSec < dwellEnd && nextIdx > 0) {
+      const _manDep1 = window._manualDepartedMap && window._manualDepartedMap[t.id];
+      if (stA && nowSec >= stA.ts && nowSec < dwellEnd && nextIdx > 0 && !(_manDep1 && _manDep1.stopTs === stA.ts)) {
         const pStay = snapToRail(stA.lng, stA.lat);
         return [pStay[0], pStay[1], 0];
       }
@@ -1692,6 +1694,11 @@
       const connEl = document.getElementById("ui-conn");
       const riskBox = document.getElementById("ui-risk-box");
       const riskText = document.getElementById("ui-risk-text");
+      const _depBtn = document.getElementById("departed-now-btn");
+      if (_depBtn) {
+        const _stopped = typeof window._isTrainStoppedAtStation === "function" && window._isTrainStoppedAtStation(t1, Math.floor(Date.now() / 1000));
+        _depBtn.style.display = _stopped ? "block" : "none";
+      }
 
       if (t2 && activeItinerary.transferStation) {
         const s1 = (t1.stops || []).find(s => isSameStation(s.name, activeItinerary.transferStation));
@@ -1770,7 +1777,8 @@
       if (nextIdx === -1) nextIdx = t.stops.length - 1;
       const stA = t.stops[Math.max(0, nextIdx - 1)], stB = t.stops[nextIdx];
       const dwellEnd2 = (stA && stA.depTs) ? stA.depTs : (stA ? stA.ts + 120 : 0);
-      if (stA && nowSec >= stA.ts && nowSec < dwellEnd2 && nextIdx > 0) {
+      const _manDep2 = window._manualDepartedMap && window._manualDepartedMap[t.id];
+      if (stA && nowSec >= stA.ts && nowSec < dwellEnd2 && nextIdx > 0 && !(_manDep2 && _manDep2.stopTs === stA.ts)) {
         const pStay2 = snapToRail(stA.lng, stA.lat);
         return Array.from({ length: carCount }, () => ({ lat: pStay2[0], lng: pStay2[1], brg: t.bearing || 0 }));
       }
