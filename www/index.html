@@ -2569,5 +2569,64 @@
     <input type="range" id="zoom-range" min="5" max="18" step="0.5" value="6" aria-label="Niveau de zoom" />
     <button type="button" class="zoom-quick-btn" id="zoom-min-btn" title="Zoom minimal">−</button>
   </div>
+
+  <script>
+  (function() {
+    if (window._railpulseMapGuardInstalled) return;
+    window._railpulseMapGuardInstalled = true;
+    window._userMapLockUntil = 0;
+
+    function lockUserMap() {
+      window._userMapLockUntil = Date.now() + 10000;
+    }
+
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) {
+        lockUserMap();
+      }
+    }, { passive: true, capture: true });
+
+    document.addEventListener("touchstart", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) {
+        lockUserMap();
+      }
+    }, { passive: true, capture: true });
+
+    function installLeafletGuard() {
+      if (!window.L || !window.L.Map || window.L.Map.prototype._rpGuarded) return;
+      window.L.Map.prototype._rpGuarded = true;
+
+      ["setView", "fitBounds", "flyTo", "panTo"].forEach((method) => {
+        const orig = window.L.Map.prototype[method];
+        if (!orig) return;
+        window.L.Map.prototype[method] = function(...args) {
+          const opts = args[args.length - 1];
+          const force = opts && typeof opts === "object" && opts._forceUser === true;
+          if (!force && Date.now() < (window._userMapLockUntil || 0)) {
+            return this;
+          }
+          return orig.apply(this, args);
+        };
+      });
+
+      thisMapHook();
+    }
+
+    function thisMapHook() {
+      const check = setInterval(() => {
+        if (window.L && window.L.Map) {
+          clearInterval(check);
+        }
+      }, 200);
+    }
+
+    const poll = setInterval(() => {
+      if (window.L && window.L.Map) {
+        installLeafletGuard();
+        clearInterval(poll);
+      }
+    }, 100);
+  })();
+  </script>
 </body>
 </html>
