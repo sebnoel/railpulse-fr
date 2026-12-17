@@ -262,10 +262,10 @@
       
       <div class="mode-switch">
         <button id="mode-running" class="mode-btn active" onclick="setSearchMode('running')">🚄 En circulation</button>
-        <button id="mode-upcoming" class="mode-btn" onclick="setSearchMode('upcoming')">🕒 À venir (+2h)</button>
+        <button id="mode-upcoming" class="mode-btn" onclick="setSearchMode('upcoming')">🕒 À venir (aujourd’hui)</button>
       </div>
-      <div class="time-row">
-        <input type="datetime-local" id="when-input" class="time-input" />
+      <div class="time-row" id="time-row" style="display:none;">
+        <input type="time" id="when-input" class="time-input" />
         <button class="search-cta" onclick="findItineraries()">Voir</button>
       </div>
     </div>
@@ -351,8 +351,9 @@
       const now = new Date();
       now.setMinutes(0, 0, 0);
       now.setHours(now.getHours() + 1);
-      const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-      document.getElementById('when-input').value = localIso;
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      document.getElementById("when-input").value = hh + ":" + mm;
     }
     initDefaultTime();
 
@@ -579,6 +580,8 @@
       searchMode = mode;
       document.getElementById('mode-running').classList.toggle('active', mode === 'running');
       document.getElementById('mode-upcoming').classList.toggle('active', mode === 'upcoming');
+      const tr = document.getElementById('time-row');
+      if (tr) tr.style.display = mode === 'upcoming' ? 'flex' : 'none';
       if (document.getElementById('origin-input').value.trim() && document.getElementById('dest-input').value.trim()) {
         findItineraries();
       }
@@ -837,7 +840,14 @@
       if (sh) sh.classList.remove("visible", "expanded");
 
       const nowSec = Math.floor(Date.now() / 1000);
-      const targetTs = whenVal ? Math.floor(new Date(whenVal).getTime() / 1000) : nowSec;
+      let targetTs = nowSec;
+      if (whenVal && whenVal.includes(":")) {
+        const [hh, mm] = whenVal.split(":").map(Number);
+        const targetDate = new Date();
+        targetDate.setHours(hh, mm, 0, 0);
+        if (hh < 4 && new Date().getHours() >= 4) targetDate.setDate(targetDate.getDate() + 1);
+        targetTs = Math.floor(targetDate.getTime() / 1000);
+      }
       const minWalk = parseInt(localStorage.getItem("railpulse_min_walk") || "6", 10);
       const isUpcoming = document.getElementById("mode-upcoming")?.classList.contains("active");
 
