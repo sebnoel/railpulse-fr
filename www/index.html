@@ -497,7 +497,7 @@
 
     <div class="metrics-grid">
       <div class="metric-box">
-        <div class="metric-label">Prochain arrêt</div>
+        <div class='metric-label' id='ui-next-stop-label'>Prochain arrêt</div>
         <div class="metric-val" id="ui-next-stop">--</div>
         <div id="ui-next-stop-in" style="font-size:10.5px; color:var(--green); font-weight:600; margin-top:2px;">--</div>
       </div>
@@ -519,7 +519,6 @@
     <div class="alert-box safe" id="ui-risk-box">
       <span>✅</span>
       <div id="ui-risk-text">Prêt à analyser votre itinéraire en temps réel.</div>
-    <button id="departed-now-btn" onclick="markTrainDepartedNow(event)" style="display:none;width:100%;margin-top:4px;margin-bottom:6px;background:rgba(16,185,129,0.2);border:1px solid rgba(16,185,129,0.55);color:#a7f3d0;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer;">🚀 Le train vient de partir</button>
     </div>
 
     <div class="stops-container" id="ui-stops-list"></div>
@@ -1662,26 +1661,45 @@
         // (déjà dessiné uniquement si le trajet ou le seuil de zoom a changé)
       }
       const nextStopObj = (t1.stops || []).find(s => s.ts > Math.floor(Date.now() / 1000));
+      const lblEl = document.getElementById("ui-next-stop-label");
+      const valEl = document.getElementById("ui-next-stop");
       const inEl = document.getElementById("ui-next-stop-in");
-      if (inEl) {
-        if (nextStopObj && nextStopObj.ts) {
-          const nowSec = Math.floor(Date.now() / 1000);
-          const diffSec = nextStopObj.ts - nowSec;
-          const wifiOk = window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000;
-          const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
+      const nowSecUI = Math.floor(Date.now() / 1000);
+      const isStoppedUI = typeof window._isTrainStoppedAtStation === "function" && window._isTrainStoppedAtStation(t1, nowSecUI);
 
-          if (distNext <= 0.8) {
-            const earlyMin = Math.floor(diffSec / 60);
-            inEl.textContent = earlyMin >= 1 ? ("Arrivé (" + earlyMin + " min d'avance)") : "En gare";
-          } else if (diffSec > 0) {
-            const hh = String(Math.floor(diffSec / 3600)).padStart(2, "0");
-            const mm = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
-            inEl.textContent = "Dans " + hh + ":" + mm;
+      if (isStoppedUI && t1.stops && t1.stops.length >= 2) {
+        let nIdxUI = t1.stops.findIndex(s => s.ts > nowSecUI);
+        if (nIdxUI === -1) nIdxUI = t1.stops.length - 1;
+        const stCur = t1.stops[Math.max(0, nIdxUI - 1)];
+        const dwellEndUI = stCur && stCur.depTs ? stCur.depTs : (stCur ? stCur.ts + 120 : nowSecUI);
+        const remMin = Math.max(0, Math.ceil((dwellEndUI - nowSecUI) / 60));
+        if (lblEl) lblEl.textContent = "En gare";
+        if (valEl && stCur) valEl.textContent = displayStationName(stCur.name);
+        if (inEl) {
+          const depTxt = remMin > 0 ? ("Départ prévu dans " + remMin + " min") : "Départ imminent";
+          inEl.innerHTML = "<div style='display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;'><span>" + depTxt + "</span><button onclick='markTrainDepartedNow(event)' style='background:rgba(16,185,129,0.22);border:1px solid rgba(16,185,129,0.6);color:#a7f3d0;border-radius:8px;padding:2px 8px;font-size:10.5px;font-weight:700;cursor:pointer;'>Démarrer</button></div>";
+        }
+      } else {
+        if (lblEl) lblEl.textContent = "Prochain arrêt";
+        if (inEl) {
+          if (nextStopObj && nextStopObj.ts) {
+            const diffSec = nextStopObj.ts - nowSecUI;
+            const wifiOk = window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000;
+            const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
+
+            if (distNext <= 0.8) {
+              const earlyMin = Math.floor(diffSec / 60);
+              inEl.textContent = earlyMin >= 1 ? ("Arrivé (" + earlyMin + " min d'avance)") : "En gare";
+            } else if (diffSec > 0) {
+              const hh = String(Math.floor(diffSec / 3600)).padStart(2, "0");
+              const mm = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
+              inEl.textContent = "Dans " + hh + ":" + mm;
+            } else {
+              inEl.textContent = "À quai";
+            }
           } else {
-            inEl.textContent = "À quai";
+            inEl.textContent = "";
           }
-        } else {
-          inEl.textContent = "";
         }
       }
       
@@ -1706,7 +1724,7 @@
         const dStop = (t2.stops || []).find(s => isSameStation(s.name, activeItinerary.destName)) || t2.stops[t2.stops.length - 1];
         document.getElementById("ui-train-id").textContent = t1.id + " → " + t2.id;
         document.getElementById("ui-route").textContent = activeItinerary.originName + " → " + activeItinerary.transferStation + " → " + activeItinerary.destName;
-        document.getElementById("ui-next-stop").textContent = t1.nextStop;
+        if (!isStoppedUI) document.getElementById("ui-next-stop").textContent = t1.nextStop;
         document.getElementById("ui-eta").textContent = dStop ? dStop.time : t2.eta;
         if (s1 && s2) {
           const m = Math.round(((s2.depTs || s2.ts) - s1.ts) / 60);
@@ -1721,7 +1739,7 @@
         const dStop = (t1.stops || []).find(s => isSameStation(s.name, activeItinerary.destName)) || t1.stops[t1.stops.length - 1];
         document.getElementById("ui-train-id").textContent = t1.id + " · Direct";
         document.getElementById("ui-route").textContent = activeItinerary.originName + " → " + activeItinerary.destName;
-        document.getElementById("ui-next-stop").textContent = t1.nextStop;
+        if (!isStoppedUI) document.getElementById("ui-next-stop").textContent = t1.nextStop;
         document.getElementById("ui-eta").textContent = dStop ? dStop.time : t1.eta;
         connEl.style.color = "var(--green)"; connEl.textContent = "Direct";
         badge.className = t1.delayMin > 5 ? "badge warn" : "badge ok";
