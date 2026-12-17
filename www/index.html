@@ -425,7 +425,7 @@
         <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
           <button class="sheet-pin-btn" id="pin-btn" onclick="togglePinTrain(event)" title="Épingler ce train pour la journée">📌</button>
           <span class="badge ok" id="ui-status-badge">--</span>
-          <button class="sheet-close-btn" onclick="closeTrainCard(event)" title="Fermer">×</button>
+          <button id="pause-train-btn" onclick="toggleTrainPause(event)" title="Mettre en pause (train à l'arrêt)" style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-right:6px;">⏸</button><button class="sheet-close-btn" onclick="closeTrainCard(event)" title="Fermer">×</button>
         </div>
       </div>
     </div>
@@ -819,6 +819,7 @@
     
     function displayStationName(n) { return (n && n.toLowerCase().includes('vaugirard')) ? 'Paris-Montparnasse' : (n || ''); }
     function getTrainRailPosition(t, nowSec) {
+      if (t && window._trainPausedPos && t.id === window._trainPausedPos.id) return window._trainPausedPos.pos;
       if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 15000) {
         return [window._wifiTrainFix.lat, window._wifiTrainFix.lon];
       }
@@ -1552,7 +1553,7 @@
         const a = train.stops[i], b = train.stops[i + 1];
         const seg = computeRailSegment(a.lat, a.lng, b.lat, b.lng);
         const passed = a.passed && b.passed;
-        L.polyline(seg, { pane: "hiPane", color: passed ? "#94a3b8" : color, weight: passed ? 4 : 6, opacity: 0.95 , lineJoin: "round", lineCap: "round"}).addTo(routeLayerGroup);
+        L.polyline(smoothRouteCoords(seg, 2), { pane: "hiPane", color: passed ? "#94a3b8" : color, weight: passed ? 4 : 6, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(routeLayerGroup);
       }
       train.stops.forEach((st, idx) => {
         const isTr = transferName && isSameStation(st.name, transferName);
@@ -1881,6 +1882,27 @@
           // Pas sur le Wi-Fi SNCF : on garde la position théorique
         });
     }, 5000);
+
+    
+    window._trainPausedPos = null;
+    window.toggleTrainPause = function(e) {
+      if (e) e.stopPropagation();
+      const btn = document.getElementById("pause-train-btn");
+      if (window._trainPausedPos) {
+        window._trainPausedPos = null;
+        if (btn) { btn.innerHTML = "⏸"; btn.title = "Mettre en pause (train à l'arrêt)"; }
+        showStatusToast("Reprise du suivi automatique.");
+      } else if (activeItinerary && activeItinerary.leg1Id) {
+        const tr = allTrains.find(t => t.id === activeItinerary.leg1Id);
+        if (tr) {
+          const p = getTrainRailPosition(tr, Math.floor(Date.now() / 1000));
+          window._trainPausedPos = { id: tr.id, pos: p };
+          if (btn) { btn.innerHTML = "▶"; btn.title = "Reprendre le suivi"; }
+          showStatusToast("Train figé à sa position actuelle.");
+        }
+      }
+      renderTrains(allTrains);
+    };
 
     function renderTrains(trains) {
       const isLowZoomForTrain = map.getZoom() < 10;
