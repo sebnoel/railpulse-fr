@@ -2679,5 +2679,57 @@
     }, { passive: true, capture: true });
   })();
   </script>
+
+  <script>
+  (function() {
+    if (window._rpMapInitHookInstalled) return;
+    window._rpMapInitHookInstalled = true;
+    window._rpMapMoves = [];
+    window._userMapLockUntil = window._userMapLockUntil || 0;
+
+    function armLock() {
+      window._userMapLockUntil = Date.now() + 15000;
+    }
+
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) armLock();
+    }, { passive: true, capture: true });
+
+    document.addEventListener("touchstart", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) armLock();
+    }, { passive: true, capture: true });
+
+    function attachMap(map) {
+      if (!map || map._rpAttached) return;
+      map._rpAttached = true;
+      window.__rpMap = map;
+
+      ["setView", "fitBounds", "flyTo", "panTo"].forEach((fn) => {
+        const orig = map[fn];
+        if (typeof orig !== "function") return;
+        map[fn] = function(...args) {
+          const last = args[args.length - 1];
+          const force = last && typeof last === "object" && last._forceUser === true;
+          const locked = Date.now() < (window._userMapLockUntil || 0);
+          const stack = (new Error().stack || "").split("\n").slice(1, 5).join(" | ");
+          window._rpMapMoves.push({ t: Date.now(), fn, locked, force, stack });
+          if (window._rpMapMoves.length > 50) window._rpMapMoves.shift();
+          if (!force && locked) return this;
+          return orig.apply(this, args);
+        };
+      });
+    }
+
+    const waitL = setInterval(() => {
+      if (window.L && window.L.Map && !window.L.Map._rpHooked) {
+        window.L.Map._rpHooked = true;
+        window.L.Map.addInitHook(function() {
+          attachMap(this);
+        });
+        clearInterval(waitL);
+      }
+    }, 50);
+  })();
+  </script>
 </body>
 </html>
