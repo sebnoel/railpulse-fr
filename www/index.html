@@ -1686,7 +1686,7 @@
         if (inEl) {
           if (nextStopObj && nextStopObj.ts) {
             const diffSec = nextStopObj.ts - nowSecUI;
-            const wifiOk = window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000;
+            const wifiOk = window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 60000;
             const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
 
             if (distNext <= 0.8) {
@@ -1757,7 +1757,7 @@
 
     
     function getExactCarsOnPolyline(t, nowSec, carCount = 3, carPx = 24) {
-      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000) {
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 60000) {
         const pFix = snapToRail(window._wifiTrainFix.lon, window._wifiTrainFix.lat);
         let fixBrg = t.bearing || 0;
         if (t.stops && t.stops.length >= 2) {
@@ -2074,43 +2074,55 @@
     };
 
     
+    window._lastWifiSuccessMs = 0;
+    window._geoWatchId = null;
+
+    function startHybridPositionWatch() {
+      if (!navigator.geolocation || window._geoWatchId !== null) return;
+      window._geoWatchId = navigator.geolocation.watchPosition(
+        pos => {
+          if (!activeItinerary || !activeItinerary.leg1Id || !pos || !pos.coords) return;
+          // Si le Wi-Fi SNCF répond bien (< 10s), on le garde prioritaire
+          if (Date.now() - window._lastWifiSuccessMs < 10000) return;
+          // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 1500 m)
+          if (pos.coords.accuracy && pos.coords.accuracy > 1500) return;
+          window._wifiTrainFix = {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            speedKmh: typeof pos.coords.speed === "number" && pos.coords.speed >= 0 ? Math.round(pos.coords.speed * 3.6) : null,
+            accuracy: Math.round(pos.coords.accuracy || 0),
+            source: (pos.coords.accuracy || 999) <= 100 ? "gps" : "cell",
+            ts: Date.now()
+          };
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
+    }
+
+    // Lancer le watcher natif iOS (GPS + triangulation 4G/5G) en continu
+    startHybridPositionWatch();
+
+    // Sonde prioritaire Wi-Fi SNCF toutes les 4s (TGV / Intercités équipés)
     window._adaptiveStopScan = setInterval(() => {
       if (!activeItinerary || !activeItinerary.leg1Id) return;
-      const tr = allTrains.find(t => t.id === activeItinerary.leg1Id);
-      if (!tr || !Array.isArray(tr.stops)) return;
-      const nowSec = Math.floor(Date.now() / 1000);
-      const nearStop = tr.stops.some(s => Math.abs(s.ts - nowSec) <= 600);
-      if (!nearStop) return;
-
-      // Scan Wi-Fi SNCF prioritaire
       fetch("https://wifi.sncf/router/api/train/gps")
         .then(r => r.ok ? r.json() : null)
         .then(d => {
           if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
+            window._lastWifiSuccessMs = Date.now();
             window._wifiTrainFix = {
               lat: d.latitude,
               lon: d.longitude,
               speedKmh: typeof d.speed === "number" ? Math.round(d.speed * 3.6) : null,
+              accuracy: 15,
+              source: "wifi-sncf",
               ts: Date.now()
             };
           }
         })
         .catch(() => {});
-
-      // Recalage GPS/5G du téléphone si à l arrêt ou très proche d une gare
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(pos => {
-          if (pos && pos.coords && (pos.coords.accuracy <= 1000 || (pos.coords.speed !== null && pos.coords.speed < 2))) {
-            window._wifiTrainFix = {
-              lat: pos.coords.latitude,
-              lon: pos.coords.longitude,
-              speedKmh: Math.round((pos.coords.speed || 0) * 3.6),
-              ts: Date.now()
-            };
-          }
-        }, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 2000 });
-      }
-    }, 2000);
+    }, 4000);
 
     function renderTrains(trains) {
       const isLowZoomForTrain = map.getZoom() < 10;
