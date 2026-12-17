@@ -2077,6 +2077,13 @@
     window._lastWifiSuccessMs = 0;
     window._geoWatchId = null;
 
+    function stopHybridPositionWatch() {
+      if (window._geoWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(window._geoWatchId);
+        window._geoWatchId = null;
+      }
+    }
+
     function startHybridPositionWatch() {
       if (!navigator.geolocation || window._geoWatchId !== null) return;
       window._geoWatchId = navigator.geolocation.watchPosition(
@@ -2100,12 +2107,15 @@
       );
     }
 
-    // Lancer le watcher natif iOS (GPS + triangulation 4G/5G) en continu
-    startHybridPositionWatch();
+    // Watcher GPS démarré uniquement quand un trajet est suivi
 
     // Sonde prioritaire Wi-Fi SNCF toutes les 4s (TGV / Intercités équipés)
     window._adaptiveStopScan = setInterval(() => {
-      if (!activeItinerary || !activeItinerary.leg1Id) return;
+      if (!activeItinerary || !activeItinerary.leg1Id) {
+        stopHybridPositionWatch();
+        return;
+      }
+      startHybridPositionWatch();
       fetch("https://wifi.sncf/router/api/train/gps")
         .then(r => r.ok ? r.json() : null)
         .then(d => {
