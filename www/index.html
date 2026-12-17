@@ -587,12 +587,12 @@
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
     const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
-    const map = L.map("map", { zoomControl: false, minZoom: 5.5, maxBounds: [[39.0, -8.5], [53.5, 13.0]], maxBoundsViscosity: 0.8, preferCanvas: true, renderer: L.canvas({ padding: 0.8 }) }).setView([46.6, 2.2], 6);
+    const map = L.map("map", { zoomControl: false, minZoom: 5.5, maxBounds: [[39.0, -8.5], [53.5, 13.0]], maxBoundsViscosity: 0.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.6, 2.2], 6);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
       className: 'dark-osm-tiles',
-      maxZoom: 18, keepBuffer: 10, updateWhenIdle: false, updateWhenZooming: false, updateInterval: 80 }).addTo(map);
+      maxZoom: 18, keepBuffer: 10, updateWhenIdle: false, updateWhenZooming: false, updateInterval: 40, fadeAnimation: false }).addTo(map);
 
     let rfnLines = [];
     let railGraph = null;
@@ -2318,7 +2318,7 @@
       // Marges réelles de la carte VISIBLE (quel que soit l état des panneaux au-dessus)
       const topRowEl = document.querySelector(".top-row");
       const sheetEl = document.getElementById("sheet");
-      const marginX = Math.max(48, sz.x * 0.14);
+      const marginX = Math.max(70, sz.x * 0.22);
       const topSafe = (topRowEl ? topRowEl.getBoundingClientRect().bottom : 80) + 56;
       const bottomSafe = (sheetEl && sheetEl.classList.contains("visible")
         ? sheetEl.getBoundingClientRect().top
@@ -2345,8 +2345,8 @@
         const dy = Math.round(pt.y - targetY);
 
         isProgrammaticMove = true;
-        map.panBy([dx, dy], { animate: true, duration: 1.2, easeLinearity: 0.2 });
-        setTimeout(() => { isProgrammaticMove = false; }, 1250);
+        map.panBy([dx, dy], { animate: true, duration: 0.6, easeLinearity: 0.25 });
+        setTimeout(() => { isProgrammaticMove = false; }, 650);
       }
     }, 1000);
   
