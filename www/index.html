@@ -886,7 +886,7 @@
     function displayStationName(n) { return (n && n.toLowerCase().includes('vaugirard')) ? 'Paris-Montparnasse' : (n || ''); }
     function getTrainRailPosition(t, nowSec) {
       if (t && window._trainPausedPos && t.id === window._trainPausedPos.id) return window._trainPausedPos.pos;
-      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 15000) {
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && (false && window._wifiTrainFix)) {
         return [window._wifiTrainFix.lat, window._wifiTrainFix.lon];
       }
       if (!t || !t.stops || t.stops.length < 2) return [t.lat, t.lng, 0];
@@ -1686,7 +1686,7 @@
         if (inEl) {
           if (nextStopObj && nextStopObj.ts) {
             const diffSec = nextStopObj.ts - nowSecUI;
-            const wifiOk = window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 60000;
+            const wifiOk = (false && window._wifiTrainFix);
             const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
 
             const _arrRad = (window._wifiTrainFix && window._wifiTrainFix.source === "cell") ? 1.5 : 0.8;
@@ -1758,7 +1758,7 @@
 
     
     function getExactCarsOnPolyline(t, nowSec, carCount = 3, carPx = 24) {
-      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 60000) {
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && (false && window._wifiTrainFix)) {
         const pFix = snapToRail(window._wifiTrainFix.lon, window._wifiTrainFix.lat);
         let fixBrg = null;
         // 1. Calculer le cap à partir du segment actif stA -> stB autour de pFix
