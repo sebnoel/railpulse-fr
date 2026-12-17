@@ -1044,10 +1044,6 @@
     
     function detectMyCurrentTrain() {
       const btn = document.getElementById("im-on-train-btn");
-      if (!navigator.geolocation) {
-        showStatusToast("Géolocalisation indisponible sur cet appareil.");
-        return;
-      }
       if (!allTrains || !allTrains.length) {
         showStatusToast("Chargement des trains en cours, réessaie dans un instant.");
         return;
@@ -1055,29 +1051,20 @@
       const prevLabel = btn ? btn.innerHTML : "";
       if (btn) btn.innerHTML = "📡 Recherche du train autour de vous...";
 
-      navigator.geolocation.getCurrentPosition(pos => {
-        if (btn) btn.innerHTML = prevLabel;
-        const { latitude, longitude } = pos.coords;
+      const selectTrainByCoords = (latitude, longitude) => {
         const nowSec = Math.floor(Date.now() / 1000);
         let bestTrain = null;
         let bestKm = Infinity;
-
         allTrains.forEach(t => {
           if (!t.isRunning) return;
           const p = getTrainRailPosition(t, nowSec);
           const d = distKm(latitude, longitude, p[0], p[1]);
-          if (d < bestKm) {
-            bestKm = d;
-            bestTrain = t;
-          }
+          if (d < bestKm) { bestKm = d; bestTrain = t; }
         });
-
         if (!bestTrain || bestKm > 15) {
           showStatusToast("Aucun train en circulation détecté à moins de 15 km.");
           return;
         }
-
-        // Sélectionner directement le train et l épingler
         activeItinerary = {
           leg1Id: bestTrain.id,
           leg2Id: null,
@@ -1101,10 +1088,32 @@
         renderTrains(allTrains);
         followTrain = true;
         smoothFocusOnTrain(bestTrain.id, 10);
-      }, () => {
-        if (btn) btn.innerHTML = prevLabel;
-        showStatusToast("Impossible d obtenir la position GPS.");
-      }, { enableHighAccuracy: true, timeout: 8000 });
+      };
+
+      fetch("https://wifi.sncf/router/api/train/gps")
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (d && d.latitude && d.longitude) {
+            if (btn) btn.innerHTML = prevLabel;
+            selectTrainByCoords(d.latitude, d.longitude);
+          } else {
+            throw new Error("no-wifi");
+          }
+        })
+        .catch(() => {
+          if (!navigator.geolocation) {
+            if (btn) btn.innerHTML = prevLabel;
+            showStatusToast("Géolocalisation indisponible.");
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(pos => {
+            if (btn) btn.innerHTML = prevLabel;
+            selectTrainByCoords(pos.coords.latitude, pos.coords.longitude);
+          }, () => {
+            if (btn) btn.innerHTML = prevLabel;
+            showStatusToast("Position indisponible. Réessaie en 4G/5G.");
+          }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+        });
     }
     function detectNearestStation() {
       if (!navigator.geolocation || allStations.length === 0) return;
