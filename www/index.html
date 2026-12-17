@@ -1501,7 +1501,7 @@
 
     
     function buildArticulatedTrainSvg(isTGV, color, brgFront, brgMid, brgRear, scale, show3Cars) {
-      const glow = "filter:drop-shadow(0 0 6px " + color + ");";
+      const glow = ""; // retiré pour 60 FPS constants sur iOS
       const s = scale || 1;
       const w = 14, hCar = 26;
       const jointY = hCar * 0.5 + 1.0; // point d accroche exact avant/arrière du wagon central
@@ -1756,7 +1756,8 @@
     
     // Animation fluide 60 FPS pour le train actif
     function startSmoothTrainLoop() {
-      const tick = () => {
+      let lastAngleMs = 0;
+      const tick = (nowMs) => {
         if (activeItinerary && activeItinerary.leg1Id && allTrains && allTrains.length) {
           const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
           const m1 = t1 && markers[t1.id];
@@ -1772,11 +1773,13 @@
               const anchor1 = cars1[1] || cars1[0];
               const el = m1.getElement();
               if (el) {
-                // Position exacte en sous-pixel (évite le Math.round de Leaflet.setLatLng)
                 const lp = map.latLngToLayerPoint([anchor1.lat, anchor1.lng]);
                 m1._latlng = L.latLng(anchor1.lat, anchor1.lng);
                 el.style.transform = "translate3d(" + lp.x.toFixed(2) + "px, " + lp.y.toFixed(2) + "px, 0px)";
-                if (z1 >= 8) {
+
+                // Ne recalculer les rotations SVG que toutes les 150ms (ultra fluide & zéro lag GPU)
+                if (z1 >= 8 && nowMs - lastAngleMs > 150) {
+                  lastAngleMs = nowMs;
                   const svgEl = el.querySelector("svg");
                   const gEl = svgEl && svgEl.querySelector("g");
                   if (gEl) {
