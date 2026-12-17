@@ -6,36 +6,51 @@
   <title>RailPulse FR</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
-    function initZoomSlider() {
+    window.applyZoomSlider = function(val) {
+      if (typeof map === "undefined" || !map) return;
+      const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
+      const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
+      let z = val;
+      if (val === "max") z = maxZ;
+      else if (val === "min") z = minZ;
+      else z = parseFloat(val);
+      if (isFinite(z)) map.setZoom(z, { animate: val === "max" || val === "min" });
+      const range = document.getElementById("zoom-range");
+      if (range) range.value = String(z);
+    };
+
+    function bindZoomSlider() {
       const wrap = document.getElementById("zoom-slider-wrap");
       const range = document.getElementById("zoom-range");
       const maxBtn = document.getElementById("zoom-max-btn");
       const minBtn = document.getElementById("zoom-min-btn");
-      if (!wrap || !range || !maxBtn || !minBtn || typeof map === "undefined") return;
+      if (!wrap || !range || !maxBtn || !minBtn) return;
 
-      const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
-      const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
-      range.min = String(minZ);
-      range.max = String(maxZ);
-      range.value = String(map.getZoom());
+      if (typeof L !== "undefined" && L.DomEvent) {
+        L.DomEvent.disableClickPropagation(wrap);
+        L.DomEvent.disableScrollPropagation(wrap);
+      }
 
-      maxBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        map.setZoom(maxZ, { animate: true });
-      });
-      minBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        map.setZoom(minZ, { animate: true });
-      });
-      range.addEventListener("input", (e) => {
-        e.stopPropagation();
-        map.setZoom(parseFloat(range.value), { animate: false });
-      });
-      map.on("zoomend", () => {
+      maxBtn.onclick = (e) => { e.stopPropagation(); window.applyZoomSlider("max"); };
+      minBtn.onclick = (e) => { e.stopPropagation(); window.applyZoomSlider("min"); };
+      range.oninput = (e) => { e.stopPropagation(); window.applyZoomSlider(range.value); };
+      range.onchange = (e) => { e.stopPropagation(); window.applyZoomSlider(range.value); };
+
+      if (typeof map !== "undefined" && map && !wrap.dataset.mapBound) {
+        wrap.dataset.mapBound = "1";
+        const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
+        const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
+        range.min = String(minZ);
+        range.max = String(maxZ);
         range.value = String(map.getZoom());
-      });
+        map.on("zoomend", () => {
+          range.value = String(map.getZoom());
+        });
+      } else if (typeof map === "undefined" || !map) {
+        setTimeout(bindZoomSlider, 400);
+      }
     }
-    setTimeout(initZoomSlider, 300);
+    bindZoomSlider();
 
   </script>
   <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
@@ -401,9 +416,12 @@
       display: none !important;
     }
     #zoom-slider-wrap {
+      touch-action: none;
+      pointer-events: auto;
       position: fixed;
       right: 12px;
-      bottom: 210px;
+      top: 48%;
+      transform: translateY(-50%);
       z-index: 950;
       display: flex;
       flex-direction: column;
