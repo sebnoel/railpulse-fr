@@ -5,54 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>RailPulse FR</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
-    window.applyZoomSlider = function(val) {
-      if (typeof map === "undefined" || !map) return;
-      const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
-      const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
-      let z = val;
-      if (val === "max") z = maxZ;
-      else if (val === "min") z = minZ;
-      else z = parseFloat(val);
-      if (isFinite(z)) map.setZoom(z, { animate: val === "max" || val === "min" });
-      const range = document.getElementById("zoom-range");
-      if (range) range.value = String(z);
-    };
-
-    function bindZoomSlider() {
-      const wrap = document.getElementById("zoom-slider-wrap");
-      const range = document.getElementById("zoom-range");
-      const maxBtn = document.getElementById("zoom-max-btn");
-      const minBtn = document.getElementById("zoom-min-btn");
-      if (!wrap || !range || !maxBtn || !minBtn) return;
-
-      if (typeof L !== "undefined" && L.DomEvent) {
-        L.DomEvent.disableClickPropagation(wrap);
-        L.DomEvent.disableScrollPropagation(wrap);
-      }
-
-      maxBtn.onclick = (e) => { e.stopPropagation(); window.applyZoomSlider("max"); };
-      minBtn.onclick = (e) => { e.stopPropagation(); window.applyZoomSlider("min"); };
-      range.oninput = (e) => { e.stopPropagation(); window.applyZoomSlider(range.value); };
-      range.onchange = (e) => { e.stopPropagation(); window.applyZoomSlider(range.value); };
-
-      if (typeof map !== "undefined" && map && !wrap.dataset.mapBound) {
-        wrap.dataset.mapBound = "1";
-        const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
-        const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
-        range.min = String(minZ);
-        range.max = String(maxZ);
-        range.value = String(map.getZoom());
-        map.on("zoomend", () => {
-          range.value = String(map.getZoom());
-        });
-      } else if (typeof map === "undefined" || !map) {
-        setTimeout(bindZoomSlider, 400);
-      }
-    }
-    bindZoomSlider();
-
-  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
   <style>
     :root {
@@ -420,8 +373,7 @@
       pointer-events: auto;
       position: fixed;
       right: 12px;
-      top: 48%;
-      transform: translateY(-50%);
+      bottom: calc(var(--safe-bottom) + 16px); transition: bottom 0.25s ease;
       z-index: 950;
       display: flex;
       flex-direction: column;
@@ -2373,6 +2325,58 @@
         setTimeout(() => { isProgrammaticMove = false; }, 1250);
       }
     }, 1000);
+  
+    window.applyZoomSlider = function(val) {
+      if (typeof map === "undefined" || !map) return;
+      const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
+      const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
+      let z = val === "max" ? maxZ : (val === "min" ? minZ : parseFloat(val));
+      if (isFinite(z)) map.setZoom(z, { animate: val === "max" || val === "min" });
+      const range = document.getElementById("zoom-range");
+      if (range) range.value = String(z);
+    };
+
+    function updateZoomSliderPosition() {
+      const wrap = document.getElementById("zoom-slider-wrap");
+      const sh = document.getElementById("sheet");
+      if (!wrap) return;
+      if (sh && sh.classList.contains("visible") && sh.style.display !== "none") {
+        const h = sh.getBoundingClientRect().height;
+        wrap.style.bottom = (Math.round(h) + 12) + "px";
+      } else {
+        wrap.style.bottom = "calc(var(--safe-bottom) + 16px)";
+      }
+    }
+
+    function bindZoomSlider() {
+      const wrap = document.getElementById("zoom-slider-wrap");
+      const range = document.getElementById("zoom-range");
+      const maxBtn = document.getElementById("zoom-max-btn");
+      const minBtn = document.getElementById("zoom-min-btn");
+      if (!wrap || !range || !maxBtn || !minBtn || typeof map === "undefined") return;
+
+      if (typeof L !== "undefined" && L.DomEvent) {
+        L.DomEvent.disableClickPropagation(wrap);
+        L.DomEvent.disableScrollPropagation(wrap);
+      }
+
+      const minZ = typeof map.getMinZoom === "function" ? Math.max(4, map.getMinZoom()) : 5;
+      const maxZ = typeof map.getMaxZoom === "function" ? Math.min(19, map.getMaxZoom()) : 18;
+      range.min = String(minZ);
+      range.max = String(maxZ);
+      range.value = String(map.getZoom());
+
+      maxBtn.onclick = (e) => { e.stopPropagation(); window.applyZoomSlider("max"); };
+      minBtn.onclick = (e) => { e.stopPropagation(); window.applyZoomSlider("min"); };
+      range.oninput = (e) => { e.stopPropagation(); window.applyZoomSlider(range.value); };
+      range.onchange = (e) => { e.stopPropagation(); window.applyZoomSlider(range.value); };
+
+      map.on("zoomend", () => { range.value = String(map.getZoom()); });
+      updateZoomSliderPosition();
+      setInterval(updateZoomSliderPosition, 400);
+    }
+    bindZoomSlider();
+
   </script>
   <div id="zoom-slider-wrap" aria-label="Contrôle de zoom">
     <button type="button" class="zoom-quick-btn" id="zoom-max-btn" title="Zoom maximal">+</button>
