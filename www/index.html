@@ -1051,7 +1051,7 @@
       const prevLabel = btn ? btn.innerHTML : "";
       if (btn) btn.innerHTML = "📡 Recherche du train autour de vous...";
 
-      const selectTrainByCoords = (latitude, longitude) => {
+      const selectTrainByCoords = (latitude, longitude, sourceLabel) => {
         const nowSec = Math.floor(Date.now() / 1000);
         let bestTrain = null;
         let bestKm = Infinity;
@@ -1061,8 +1061,12 @@
           const d = distKm(latitude, longitude, p[0], p[1]);
           if (d < bestKm) { bestKm = d; bestTrain = t; }
         });
-        if (!bestTrain || bestKm > 15) {
-          showStatusToast("Aucun train en circulation détecté à moins de 15 km.");
+        if (!bestTrain) {
+          showStatusToast("Aucun train en circulation dans les données.");
+          return;
+        }
+        if (bestKm > 15) {
+          showStatusToast("Train le plus proche : " + bestTrain.id + " à " + Math.round(bestKm) + " km (" + sourceLabel + ").");
           return;
         }
         activeItinerary = {
@@ -1090,29 +1094,46 @@
         smoothFocusOnTrain(bestTrain.id, 10);
       };
 
+      const runPhoneGeo = () => {
+        if (!navigator.geolocation) {
+          if (btn) btn.innerHTML = prevLabel;
+          showStatusToast("Géolocalisation indisponible sur cet appareil.");
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(pos => {
+          if (btn) btn.innerHTML = prevLabel;
+          selectTrainByCoords(pos.coords.latitude, pos.coords.longitude, "4G/GPS");
+        }, (err) => {
+          if (btn) btn.innerHTML = prevLabel;
+          const codeMap = { 1: "Permission refusée (Réglages iOS)", 2: "Position introuvable", 3: "Délai dépassé" };
+          showStatusToast("Localisation : " + (codeMap[err && err.code] || (err && err.message) || "erreur inconnue"));
+        }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+      };
+
+      // 1. Timeout strict de 1.5s sur le Wi-Fi SNCF pour ne jamais bloquer le fallback
+      let wifiDone = false;
+      const wifiTimer = setTimeout(() => {
+        if (!wifiDone) { wifiDone = true; runPhoneGeo(); }
+      }, 1500);
+
       fetch("https://wifi.sncf/router/api/train/gps")
         .then(r => r.ok ? r.json() : null)
         .then(d => {
+          if (wifiDone) return;
+          wifiDone = true;
+          clearTimeout(wifiTimer);
           if (d && d.latitude && d.longitude) {
             if (btn) btn.innerHTML = prevLabel;
-            selectTrainByCoords(d.latitude, d.longitude);
+            selectTrainByCoords(d.latitude, d.longitude, "Wi-Fi TGV");
           } else {
-            throw new Error("no-wifi");
+            runPhoneGeo();
           }
         })
         .catch(() => {
-          if (!navigator.geolocation) {
-            if (btn) btn.innerHTML = prevLabel;
-            showStatusToast("Géolocalisation indisponible.");
-            return;
-          }
-          navigator.geolocation.getCurrentPosition(pos => {
-            if (btn) btn.innerHTML = prevLabel;
-            selectTrainByCoords(pos.coords.latitude, pos.coords.longitude);
-          }, () => {
-            if (btn) btn.innerHTML = prevLabel;
-            showStatusToast("Position indisponible. Réessaie en 4G/5G.");
-          }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+          if (wifiDone) return;
+          wifiDone = true;
+          clearTimeout(wifiTimer);
+          runPhoneGeo();
         });
     }
     function detectNearestStation() {
