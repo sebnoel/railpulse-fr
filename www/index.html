@@ -868,7 +868,7 @@
     window._userMapLockUntil = 0;
     if (typeof map !== "undefined" && map && map.on) {
       map.on("movestart zoomstart dragstart", () => {
-        window._userMapLockUntil = Date.now() + 8000;
+        window._userMapLockUntil = Date.now() + 15000; window._rpHardMapFreezeUntil = Date.now() + 15000;
       });
     }
     map.on("dragstart", () => {
@@ -2577,7 +2577,7 @@
     window._userMapLockUntil = 0;
 
     function lockUserMap() {
-      window._userMapLockUntil = Date.now() + 10000;
+      window._userMapLockUntil = Date.now() + 15000; window._rpHardMapFreezeUntil = Date.now() + 15000;
     }
 
     document.addEventListener("pointerdown", (e) => {
@@ -2656,6 +2656,27 @@
         clearInterval(hook);
       }
     }, 200);
+  })();
+  </script>
+
+  <script>
+  (function() {
+    if (window._rpHardFreezeInstalled) return;
+    window._rpHardFreezeInstalled = true;
+    window._rpHardMapFreezeUntil = 0;
+
+    function armFreeze() {
+      window._rpHardMapFreezeUntil = Date.now() + 15000;
+      window._userMapLockUntil = Date.now() + 15000;
+    }
+
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) armFreeze();
+    }, { passive: true, capture: true });
+
+    document.addEventListener("touchstart", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) armFreeze();
+    }, { passive: true, capture: true });
   })();
   </script>
 </body>
