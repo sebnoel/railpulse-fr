@@ -383,7 +383,7 @@
             for (let k = 0; k < bucket.length; k++) {
               const id = bucket[k];
               const n = nodes[id];
-              if (Math.abs(n[0] - lng) < 0.002 && Math.abs(n[1] - lat) < 0.0015) return id;
+              if (Math.abs(n[0] - lng) < 0.004 && Math.abs(n[1] - lat) < 0.003) return id;
             }
           }
         }
@@ -484,6 +484,8 @@
         open.pop();
 
         if (current === endId) {
+          const directDist = railGraph.haversineKm(railGraph.nodes[startId], railGraph.nodes[endId]);
+          if (gScore[endId] > Math.max(25, directDist * 2.2)) { routePathCache.set(cacheKey, fallback); return fallback; }
           const path = [];
           let curr = endId;
           while (curr !== -1) {
