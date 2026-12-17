@@ -2104,7 +2104,7 @@
           // Si le Wi-Fi SNCF répond bien (< 10s), on le garde prioritaire
           if (Date.now() - window._lastWifiSuccessMs < 10000) return;
           // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 1500 m)
-          if (pos.coords.accuracy && pos.coords.accuracy > 1500) return;
+          if (pos.coords.accuracy && pos.coords.accuracy > 300) return;
           window._wifiTrainFix = {
             lat: pos.coords.latitude,
             lon: pos.coords.longitude,
