@@ -1426,15 +1426,17 @@
     }
 
     
-    function getTrainCarPositions(t, nowSec, carCount = 3, carPx = 28) {
+    function getExactCarsOnPolyline(t, nowSec, carCount = 3, carPx = 24) {
       if (!t || !t.stops || t.stops.length < 2) {
         return [{ lat: t.lat, lng: t.lng, brg: t.bearing || 0 }];
       }
       if (!t.isRunning) {
         const [lat0, lng0] = snapToRail(t.stops[0].lng, t.stops[0].lat);
         const [lat1, lng1] = snapToRail(t.stops[1].lng, t.stops[1].lat);
-        const brg0 = (Math.atan2(Math.sin((lng1-lng0)*Math.PI/180)*Math.cos(lat1*Math.PI/180), Math.cos(lat0*Math.PI/180)*Math.sin(lat1*Math.PI/180)-Math.sin(lat0*Math.PI/180)*Math.cos(lat1*Math.PI/180)*Math.cos((lng1-lng0)*Math.PI/180))*180/Math.PI + 360) % 360;
-        return Array.from({ length: carCount }, () => ({ lat: lat0, lng: lng0, brg: Math.round(brg0) }));
+        const p0 = map.latLngToContainerPoint([lat0, lng0]);
+        const p1 = map.latLngToContainerPoint([lat1, lng1]);
+        const brg0 = (Math.atan2(p1.x - p0.x, -(p1.y - p0.y)) * 180 / Math.PI + 360) % 360;
+        return Array.from({ length: carCount }, () => ({ lat: lat0, lng: lng0, brg: brg0 }));
       }
       let nextIdx = t.stops.findIndex(s => s.ts > nowSec);
       if (nextIdx === -1) nextIdx = t.stops.length - 1;
@@ -1443,61 +1445,40 @@
         const p = snapToRail(stA.lng, stA.lat);
         return [{ lat: p[0], lng: p[1], brg: 0 }];
       }
+      // Polyligne verte exacte du segment courant
       const seg = computeRailSegment(stA.lat, stA.lng, stB.lat, stB.lng);
-      const rHead = Math.max(0, Math.min(1, (nowSec - stA.ts) / (stB.ts - stA.ts)));
-      const headFloat = rHead * (seg.length - 1);
-      const headIdx = Math.min(seg.length - 1, Math.floor(headFloat));
-      const headFrac = headFloat - headIdx;
-      const hA = seg[headIdx];
-      const hB = seg[Math.min(seg.length - 1, headIdx + 1)] || hA;
-      const headLatLng = [hA[0] + (hB[0] - hA[0]) * headFrac, hA[1] + (hB[1] - hA[1]) * headFrac];
-
-      // Convertir en pixels écran pour remonter exactement de carPx par wagon
-      const ptAt = (ll) => map.latLngToContainerPoint(ll);
-      const distPx = (p1, p2) => Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const angleDeg = (pFrom, pTo) => (Math.atan2(pTo.x - pFrom.x, -(pTo.y - pFrom.y)) * 180 / Math.PI + 360) % 360;
-
-      // Construire la polyligne inversée (de la tête vers l arrière)
-      const backPts = [headLatLng];
-      for (let i = headIdx; i >= 0; i--) {
-        if (i === headIdx && headFrac === 0) continue;
-        backPts.push(seg[i]);
+      const pts = seg.map(ll => map.latLngToLayerPoint(ll));
+      const cumPx = [0];
+      for (let i = 1; i < pts.length; i++) {
+        cumPx.push(cumPx[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
       }
+      const totalPx = cumPx[cumPx.length - 1] || 1;
+      const rHead = Math.max(0, Math.min(1, (nowSec - stA.ts) / (stB.ts - stA.ts)));
+      const headPx = rHead * totalPx;
 
-      const pointAtPx = (targetPx) => {
-        if (backPts.length < 2) return { ll: headLatLng, pt: ptAt(headLatLng) };
-        const t = Math.max(0, targetPx);
-        let acc = 0;
-        for (let i = 0; i < backPts.length - 1; i++) {
-          const p1 = ptAt(backPts[i]);
-          const p2 = ptAt(backPts[i + 1]);
-          const d = distPx(p1, p2);
-          if (acc + d >= t && d > 0.001) {
-            const f = (t - acc) / d;
-            const ll = [backPts[i][0] + (backPts[i + 1][0] - backPts[i][0]) * f, backPts[i][1] + (backPts[i + 1][1] - backPts[i][1]) * f];
-            return { ll, pt: ptAt(ll) };
-          }
-          acc += d;
-        }
-        const last = backPts[backPts.length - 1];
-        return { ll: last, pt: ptAt(last) };
-      };
-
-      const sampleAtPx = (centerPx) => {
-        const half = carPx * 0.48;
-        const pFront = pointAtPx(centerPx - half);
-        const pCenter = pointAtPx(centerPx);
-        const pBack = pointAtPx(centerPx + half);
-        const brg = distPx(pBack.pt, pFront.pt) > 0.5 ? Math.round(angleDeg(pBack.pt, pFront.pt)) : Math.round(t.bearing || 0);
-        return { lat: pCenter.ll[0], lng: pCenter.ll[1], brg };
+      const sampleAt = (dPx) => {
+        const d = Math.max(0, Math.min(totalPx, dPx));
+        let i = 0;
+        while (i < cumPx.length - 2 && cumPx[i + 1] < d) i++;
+        const p1 = pts[i], p2 = pts[i + 1] || p1;
+        const span = (cumPx[i + 1] - cumPx[i]) || 1;
+        const f = Math.max(0, Math.min(1, (d - cumPx[i]) / span));
+        const x = p1.x + (p2.x - p1.x) * f;
+        const y = p1.y + (p2.y - p1.y) * f;
+        const ll = [seg[i][0] + (seg[i + 1][0] - seg[i][0]) * f, seg[i][1] + (seg[i + 1][1] - seg[i][1]) * f];
+        const brg = Math.hypot(p2.x - p1.x, p2.y - p1.y) > 0.01
+          ? (Math.atan2(p2.x - p1.x, -(p2.y - p1.y)) * 180 / Math.PI + 360) % 360
+          : (t.bearing || 0);
+        return { lat: ll[0], lng: ll[1], x, y, brg };
       };
 
       const cars = [];
       for (let c = 0; c < carCount; c++) {
-        cars.push(sampleAtPx(c * carPx));
+        cars.push(sampleAt(headPx - c * carPx));
       }
       return cars;
     }
+    const getTrainCarPositions = getExactCarsOnPolyline;
 
     
     function buildArticulatedTrainSvg(isTGV, color, brgFront, brgMid, brgRear, scale, show3Cars) {
@@ -1743,78 +1724,7 @@
     function forceReloadCatalog() {
       localStorage.removeItem("railpulse_catalog_day");
       localStorage.removeItem("railpulse_catalog_json");
-      syncCatalogFromWorker().then(() => { let zoomRaf = null;
-    const onMapZoom = () => {
-      if (zoomRaf || !allTrains || !allTrains.length) return;
-      zoomRaf = requestAnimationFrame(() => {
-        zoomRaf = null;
-        renderTrains(allTrains);
-      });
-    };
-    map.on("zoom", onMapZoom);
-    map.on("zoomend", () => { if (allTrains && allTrains.length) renderTrains(allTrains); });
-    
-    // Animation fluide 60 FPS pour le train actif
-    function startSmoothTrainLoop() {
-      const tick = () => {
-        try {
-          if (activeItinerary && activeItinerary.leg1Id && allTrains && allTrains.length) {
-            const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
-            const m1 = t1 && markers[t1.id];
-            if (t1 && t1.isRunning && m1) {
-              const nowSecSmooth = Date.now() / 1000;
-              const z1 = map.getZoom ? map.getZoom() : 10;
-              if (window._lastTrainZoom !== z1) {
-                window._lastTrainZoom = z1;
-                renderTrains(allTrains);
-              } else {
-                const sc1 = z1 >= 11 ? 1.0 : (z1 === 10 ? 0.82 : (z1 === 9 ? 0.68 : (z1 === 8 ? 0.56 : 0.65)));
-                const cars1 = getTrainCarPositions(t1, nowSecSmooth, 3, Math.round(24 * sc1));
-                const anchor1 = cars1[1] || cars1[0];
-                const el = m1.getElement();
-                if (el) {
-                  // Position sous-pixel fluide sans arrondi Leaflet
-                  const lp = map.latLngToLayerPoint([anchor1.lat, anchor1.lng]);
-                  m1._latlng = L.latLng(anchor1.lat, anchor1.lng);
-                  el.style.transform = "translate3d(" + lp.x.toFixed(2) + "px, " + lp.y.toFixed(2) + "px, 0px)";
-
-                  // Alignement exact des 3 wagons (surtout la tête avant sur le trait vert)
-                  if (z1 >= 8) {
-                    const svgEl = el.querySelector("svg");
-                    const gEl = svgEl && svgEl.querySelector("g");
-                    if (gEl) {
-                      const pM1 = map.latLngToContainerPoint([anchor1.lat, anchor1.lng]);
-                      const pH1 = map.latLngToContainerPoint([cars1[0].lat, cars1[0].lng]);
-                      const pT1 = map.latLngToContainerPoint([(cars1[2] || anchor1).lat, (cars1[2] || anchor1).lng]);
-                      const td = (a, b) => (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180 / Math.PI + 360) % 360;
-                      const relA = (a, b) => ((a - b + 540) % 360) - 180;
-                      const brgMid = Math.hypot(pH1.x - pT1.x, pH1.y - pT1.y) > 1 ? td(pT1, pH1) : anchor1.brg;
-                      gEl.setAttribute("transform", "rotate(" + brgMid.toFixed(2) + ") scale(" + sc1 + ")");
-                      const subGs = gEl.querySelectorAll(":scope > g");
-                      if (subGs[0] && Math.hypot(pH1.x - pM1.x, pH1.y - pM1.y) > 1) {
-                        const df = Math.max(-70, Math.min(70, relA(td(pM1, pH1), brgMid)));
-                        subGs[0].setAttribute("transform", "translate(0, -14) rotate(" + df.toFixed(2) + ")");
-                      }
-                      if (subGs[1] && Math.hypot(pM1.x - pT1.x, pM1.y - pT1.y) > 1) {
-                        const dr = Math.max(-70, Math.min(70, relA(td(pT1, pM1), brgMid)));
-                        subGs[1].setAttribute("transform", "translate(0, 14) rotate(" + dr.toFixed(2) + ")");
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        } catch (err) {
-          console.error("[SMOOTH]", err);
-        }
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    }
-    startSmoothTrainLoop();
-
-    refreshData(); closeSettings(); });
+      syncCatalogFromWorker().then(() => { refreshData(); closeSettings(); });
     }
     function saveSettings() {
       const notify = document.getElementById("notify-changes").checked;
@@ -1859,55 +1769,76 @@
       }
     }
 
-    refreshData();
-    setInterval(refreshData, 20000);
-    setInterval(() => {
-      if (!activeItinerary || !allTrains.length) return;
-      const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
-      if (!t1 || !t1.isRunning) return;
-      const nowSec = Math.floor(Date.now() / 1000);
-      const pos = getTrainRailPosition(t1, nowSec);
-      const z1 = map.getZoom ? map.getZoom() : 10;
-      if (window._lastTrainZoom !== z1 && allTrains && allTrains.length) {
-        window._lastTrainZoom = z1;
+    let zoomRaf = null;
+    const onMapZoom = () => {
+      if (zoomRaf || !allTrains || !allTrains.length) return;
+      zoomRaf = requestAnimationFrame(() => {
+        zoomRaf = null;
         renderTrains(allTrains);
-        return;
-      }
-      const sc1 = z1 >= 11 ? 1.0 : (z1 === 10 ? 0.82 : (z1 === 9 ? 0.68 : (z1 === 8 ? 0.56 : 0.65)));
-      const cars1 = getTrainCarPositions(t1, nowSec, 3, Math.round(24 * sc1));
-      const anchor1 = cars1[1] || cars1[0];
-      if (markers[t1.id]) {
-        markers[t1.id].setLatLng([anchor1.lat, anchor1.lng]);
-        if (z1 >= 7) {
-          const isTGV1 = (t1.type || "").toUpperCase().includes("TGV");
-          const col1 = (t1.delayMin > 5) ? "#ef4444" : (isTGV1 ? "#10b981" : "#38bdf8");
-          const svgEl = markers[t1.id].getElement() && markers[t1.id].getElement().querySelector("svg");
-          if (svgEl) {
-            const gEl = svgEl.querySelector("g");
-            if (gEl) gEl.setAttribute("transform", "rotate(" + anchor1.brg + ") scale(" + sc1 + ")");
-            const pM1 = map.latLngToContainerPoint([anchor1.lat, anchor1.lng]);
-            const pH1 = map.latLngToContainerPoint([cars1[0].lat, cars1[0].lng]);
-            const pT1 = map.latLngToContainerPoint([(cars1[2] || anchor1).lat, (cars1[2] || anchor1).lng]);
-            const td = (a, b) => (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180 / Math.PI + 360) % 360;
-            const relA = (a, b) => ((a - b + 540) % 360) - 180;
-            const subGs = gEl ? gEl.querySelectorAll(":scope > g") : [];
-            if (subGs[0] && Math.hypot(pH1.x - pM1.x, pH1.y - pM1.y) > 1) {
-              const df = Math.max(-65, Math.min(65, relA(td(pM1, pH1), anchor1.brg)));
-              subGs[0].setAttribute("transform", "translate(0, -14) rotate(" + df + ")");
-            }
-            if (subGs[1] && Math.hypot(pM1.x - pT1.x, pM1.y - pT1.y) > 1) {
-              const dr = Math.max(-65, Math.min(65, relA(td(pT1, pM1), anchor1.brg)));
-              subGs[1].setAttribute("transform", "translate(0, 14) rotate(" + dr + ")");
+      });
+    };
+    map.on("zoom", onMapZoom);
+    map.on("zoomend", () => { if (allTrains && allTrains.length) renderTrains(allTrains); });
+
+    function startSmoothTrainLoop() {
+      const tick = () => {
+        try {
+          if (activeItinerary && activeItinerary.leg1Id && allTrains && allTrains.length) {
+            const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
+            const m1 = t1 && markers[t1.id];
+            if (t1 && t1.isRunning && m1) {
+              const nowSecSmooth = Date.now() / 1000;
+              const z1 = map.getZoom ? map.getZoom() : 10;
+              if (window._lastTrainZoom !== z1) {
+                window._lastTrainZoom = z1;
+                renderTrains(allTrains);
+              } else {
+                const sc1 = z1 >= 11 ? 1.0 : (z1 === 10 ? 0.82 : (z1 === 9 ? 0.68 : (z1 === 8 ? 0.56 : 0.65)));
+                const cars1 = getExactCarsOnPolyline(t1, nowSecSmooth, 3, Math.round(24 * sc1));
+                const anchor1 = cars1[1] || cars1[0];
+                const el = m1.getElement();
+                if (el && anchor1.x !== undefined) {
+                  m1._latlng = L.latLng(anchor1.lat, anchor1.lng);
+                  el.style.transform = "translate3d(" + anchor1.x.toFixed(2) + "px, " + anchor1.y.toFixed(2) + "px, 0px)";
+                  if (z1 >= 8) {
+                    const svgEl = el.querySelector("svg");
+                    const gEl = svgEl && svgEl.querySelector("g");
+                    if (gEl) {
+                      const brgMid = anchor1.brg;
+                      const relA = (a, b) => ((a - b + 540) % 360) - 180;
+                      gEl.setAttribute("transform", "rotate(" + brgMid.toFixed(2) + ") scale(" + sc1 + ")");
+                      const subGs = gEl.querySelectorAll(":scope > g");
+                      if (subGs[0] && cars1[0]) {
+                        const df = Math.max(-65, Math.min(65, relA(cars1[0].brg, brgMid)));
+                        subGs[0].setAttribute("transform", "translate(0, -14) rotate(" + df.toFixed(2) + ")");
+                      }
+                      if (subGs[1] && cars1[2]) {
+                        const dr = Math.max(-65, Math.min(65, relA(cars1[2].brg, brgMid)));
+                        subGs[1].setAttribute("transform", "translate(0, 14) rotate(" + dr.toFixed(2) + ")");
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
-        }
-      }
-      
-      if (followTrain && !isProgrammaticMove) {
-        isProgrammaticMove = true;
-        map.panTo([pos[0], pos[1]], { animate: true, duration: 0.9, easeLinearity: 0.25 });
-        setTimeout(() => { isProgrammaticMove = false; }, 950);
-      }
+        } catch (err) {}
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    refreshData();
+    startSmoothTrainLoop();
+    setInterval(refreshData, 20000);
+    setInterval(() => {
+      if (!activeItinerary || !allTrains.length || !followTrain || isProgrammaticMove) return;
+      const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
+      if (!t1 || !t1.isRunning) return;
+      const pos = getTrainRailPosition(t1, Date.now() / 1000);
+      isProgrammaticMove = true;
+      map.panTo([pos[0], pos[1]], { animate: true, duration: 0.9, easeLinearity: 0.25 });
+      setTimeout(() => { isProgrammaticMove = false; }, 950);
     }, 1000);
   </script>
 </body>
