@@ -1668,7 +1668,7 @@
           const wifiOk = window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000;
           const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
 
-          if (distNext <= 0.5) {
+          if (distNext <= 0.8) {
             const earlyMin = Math.floor(diffSec / 60);
             inEl.textContent = earlyMin >= 1 ? ("Arrivé (" + earlyMin + " min d'avance)") : "En gare";
           } else if (diffSec > 0) {
@@ -2024,7 +2024,7 @@
       const tr = allTrains.find(t => t.id === activeItinerary.leg1Id);
       if (!tr || !Array.isArray(tr.stops)) return;
       const nowSec = Math.floor(Date.now() / 1000);
-      const nearStop = tr.stops.some(s => Math.abs(s.ts - nowSec) <= 120);
+      const nearStop = tr.stops.some(s => Math.abs(s.ts - nowSec) <= 600);
       if (!nearStop) return;
 
       // Scan Wi-Fi SNCF prioritaire
@@ -2045,7 +2045,7 @@
       // Recalage GPS/5G du téléphone si à l arrêt ou très proche d une gare
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(pos => {
-          if (pos && pos.coords && pos.coords.speed !== null && pos.coords.speed < 2) {
+          if (pos && pos.coords && (pos.coords.accuracy <= 300 || (pos.coords.speed !== null && pos.coords.speed < 2))) {
             window._wifiTrainFix = {
               lat: pos.coords.latitude,
               lon: pos.coords.longitude,
