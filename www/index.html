@@ -264,7 +264,7 @@
         <button id="mode-running" class="mode-btn active" onclick="setSearchMode('running')">🚄 En circulation</button>
         <button id="mode-upcoming" class="mode-btn" onclick="setSearchMode('upcoming')">🕒 À venir (aujourd’hui)</button>
       </div>
-      <div class="time-row" id="time-row" style="display:none;">
+      <div class="time-row" id="time-row" style="display:none !important;">
         <input type="time" id="when-input" class="time-input" />
         <button class="search-cta" onclick="findItineraries()">Voir</button>
       </div>
@@ -581,7 +581,7 @@
       document.getElementById('mode-running').classList.toggle('active', mode === 'running');
       document.getElementById('mode-upcoming').classList.toggle('active', mode === 'upcoming');
       const tr = document.getElementById('time-row');
-      if (tr) tr.style.display = mode === 'upcoming' ? 'flex' : 'none';
+      if (tr) tr.style.display = 'none';
       if (document.getElementById('origin-input').value.trim() && document.getElementById('dest-input').value.trim()) {
         findItineraries();
       }
