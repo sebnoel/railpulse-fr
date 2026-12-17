@@ -13,7 +13,8 @@
   "dependencies": {
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^7.6.11",
-    "@capacitor/ios": "^7.6.11"
+    "@capacitor/ios": "^7.6.11",
+    "@capacitor/push-notifications": "^7.0.7"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0"

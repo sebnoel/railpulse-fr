@@ -1,5 +1,14 @@
 {
-  "appId": "com.railpulse.app",
+  "appId": "com.sebnoel.railpulsefr",
   "appName": "RailPulse FR",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
 }
