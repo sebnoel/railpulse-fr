@@ -2628,5 +2628,35 @@
     }, 100);
   })();
   </script>
+
+  <script>
+  (function() {
+    if (window._rpTraceMapMove) return;
+    window._rpTraceMapMove = true;
+    window._rpLastTouchEnd = 0;
+
+    document.addEventListener("pointerup", () => {
+      window._rpLastTouchEnd = Date.now();
+    }, { passive: true, capture: true });
+
+    document.addEventListener("touchend", () => {
+      window._rpLastTouchEnd = Date.now();
+    }, { passive: true, capture: true });
+
+    const hook = setInterval(() => {
+      const m = window.map || window._map;
+      if (m && typeof m.on === "function" && !m._rpTraced) {
+        m._rpTraced = true;
+        m.on("moveend zoomend", () => {
+          const sinceTouch = Date.now() - (window._rpLastTouchEnd || 0);
+          if (sinceTouch > 300 && sinceTouch < 15000) {
+            console.warn("[Railpulse Map Reset] Déplacement auto détecté " + sinceTouch + "ms après relâchement", new Error().stack);
+          }
+        });
+        clearInterval(hook);
+      }
+    }, 200);
+  })();
+  </script>
 </body>
 </html>
