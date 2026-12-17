@@ -1798,8 +1798,8 @@
                 const anchor1 = cars1[1] || cars1[0];
                 const el = m1.getElement();
                 if (el && anchor1.x !== undefined) {
-                  m1._latlng = L.latLng(anchor1.lat, anchor1.lng);
-                  el.style.transform = "translate3d(" + anchor1.x.toFixed(2) + "px, " + anchor1.y.toFixed(2) + "px, 0px)";
+                  
+                  m1.setLatLng([anchor1.lat, anchor1.lng]);
                   if (z1 >= 8) {
                     const svgEl = el.querySelector("svg");
                     const gEl = svgEl && svgEl.querySelector("g");
