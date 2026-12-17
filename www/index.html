@@ -1717,6 +1717,11 @@
       let nextIdx = t.stops.findIndex(s => s.ts > nowSec);
       if (nextIdx === -1) nextIdx = t.stops.length - 1;
       const stA = t.stops[Math.max(0, nextIdx - 1)], stB = t.stops[nextIdx];
+      const dwellEnd2 = (stA && stA.depTs) ? stA.depTs : (stA ? stA.ts + 120 : 0);
+      if (stA && nowSec >= stA.ts && nowSec < dwellEnd2 && nextIdx > 0) {
+        const pStay2 = snapToRail(stA.lng, stA.lat);
+        return Array.from({ length: carCount }, () => ({ lat: pStay2[0], lng: pStay2[1], brg: t.bearing || 0 }));
+      }
       if (stB.ts <= stA.ts) {
         const p = snapToRail(stA.lng, stA.lat);
         return [{ lat: p[0], lng: p[1], brg: 0 }];
@@ -2375,8 +2380,12 @@
       updateZoomSliderPosition();
       setInterval(updateZoomSliderPosition, 400);
     }
-    bindZoomSlider();
-
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", bindZoomSlider);
+    } else {
+      bindZoomSlider();
+    }
+    setTimeout(bindZoomSlider, 500);
   </script>
   <div id="zoom-slider-wrap" aria-label="Contrôle de zoom">
     <button type="button" class="zoom-quick-btn" id="zoom-max-btn" title="Zoom maximal">+</button>
