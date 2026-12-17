@@ -473,7 +473,7 @@
       const open = [{ id: startId, f: railGraph.haversineKm(railGraph.nodes[startId], railGraph.nodes[endId]) }];
       let iterations = 0;
 
-      while (open.length > 0 && iterations < 4000) {
+      while (open.length > 0 && iterations < 25000) {
         iterations++;
         let bestIdx = 0;
         for (let i = 1; i < open.length; i++) {
