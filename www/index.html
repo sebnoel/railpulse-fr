@@ -1759,7 +1759,8 @@
       const tick = () => {
         if (activeItinerary && activeItinerary.leg1Id && allTrains && allTrains.length) {
           const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
-          if (t1 && t1.isRunning && markers[t1.id]) {
+          const m1 = t1 && markers[t1.id];
+          if (t1 && t1.isRunning && m1) {
             const nowSecSmooth = Date.now() / 1000;
             const z1 = map.getZoom ? map.getZoom() : 10;
             if (window._lastTrainZoom !== z1) {
@@ -1769,25 +1770,31 @@
               const sc1 = z1 >= 11 ? 1.0 : (z1 === 10 ? 0.82 : (z1 === 9 ? 0.68 : (z1 === 8 ? 0.56 : 0.65)));
               const cars1 = getTrainCarPositions(t1, nowSecSmooth, 3, Math.round(24 * sc1));
               const anchor1 = cars1[1] || cars1[0];
-              markers[t1.id].setLatLng([anchor1.lat, anchor1.lng]);
-              if (z1 >= 8) {
-                const svgEl = markers[t1.id].getElement() && markers[t1.id].getElement().querySelector("svg");
-                const gEl = svgEl && svgEl.querySelector("g");
-                if (gEl) {
-                  gEl.setAttribute("transform", "rotate(" + anchor1.brg + ") scale(" + sc1 + ")");
-                  const pM1 = map.latLngToContainerPoint([anchor1.lat, anchor1.lng]);
-                  const pH1 = map.latLngToContainerPoint([cars1[0].lat, cars1[0].lng]);
-                  const pT1 = map.latLngToContainerPoint([(cars1[2] || anchor1).lat, (cars1[2] || anchor1).lng]);
-                  const td = (a, b) => (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180 / Math.PI + 360) % 360;
-                  const relA = (a, b) => ((a - b + 540) % 360) - 180;
-                  const subGs = gEl.querySelectorAll(":scope > g");
-                  if (subGs[0] && Math.hypot(pH1.x - pM1.x, pH1.y - pM1.y) > 1) {
-                    const df = Math.max(-65, Math.min(65, relA(td(pM1, pH1), anchor1.brg)));
-                    subGs[0].setAttribute("transform", "translate(0, -14) rotate(" + df + ")");
-                  }
-                  if (subGs[1] && Math.hypot(pM1.x - pT1.x, pM1.y - pT1.y) > 1) {
-                    const dr = Math.max(-65, Math.min(65, relA(td(pT1, pM1), anchor1.brg)));
-                    subGs[1].setAttribute("transform", "translate(0, 14) rotate(" + dr + ")");
+              const el = m1.getElement();
+              if (el) {
+                // Position exacte en sous-pixel (évite le Math.round de Leaflet.setLatLng)
+                const lp = map.latLngToLayerPoint([anchor1.lat, anchor1.lng]);
+                m1._latlng = L.latLng(anchor1.lat, anchor1.lng);
+                el.style.transform = "translate3d(" + lp.x.toFixed(2) + "px, " + lp.y.toFixed(2) + "px, 0px)";
+                if (z1 >= 8) {
+                  const svgEl = el.querySelector("svg");
+                  const gEl = svgEl && svgEl.querySelector("g");
+                  if (gEl) {
+                    gEl.setAttribute("transform", "rotate(" + anchor1.brg + ") scale(" + sc1 + ")");
+                    const pM1 = map.latLngToContainerPoint([anchor1.lat, anchor1.lng]);
+                    const pH1 = map.latLngToContainerPoint([cars1[0].lat, cars1[0].lng]);
+                    const pT1 = map.latLngToContainerPoint([(cars1[2] || anchor1).lat, (cars1[2] || anchor1).lng]);
+                    const td = (a, b) => (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180 / Math.PI + 360) % 360;
+                    const relA = (a, b) => ((a - b + 540) % 360) - 180;
+                    const subGs = gEl.querySelectorAll(":scope > g");
+                    if (subGs[0] && Math.hypot(pH1.x - pM1.x, pH1.y - pM1.y) > 1) {
+                      const df = Math.max(-65, Math.min(65, relA(td(pM1, pH1), anchor1.brg)));
+                      subGs[0].setAttribute("transform", "translate(0, -14) rotate(" + df + ")");
+                    }
+                    if (subGs[1] && Math.hypot(pM1.x - pT1.x, pM1.y - pT1.y) > 1) {
+                      const dr = Math.max(-65, Math.min(65, relA(td(pT1, pM1), anchor1.brg)));
+                      subGs[1].setAttribute("transform", "translate(0, 14) rotate(" + dr + ")");
+                    }
                   }
                 }
               }
