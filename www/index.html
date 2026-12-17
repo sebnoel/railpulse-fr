@@ -909,8 +909,7 @@
         const p = snapToRail(stA.lng, stA.lat);
         return [p[0], p[1], 0];
       }
-      const rawSeg = computeRailSegment(stA.lat, stA.lng, stB.lat, stB.lng);
-      const seg = (typeof smoothRouteCoords === "function") ? smoothRouteCoords(rawSeg, 1) : rawSeg;
+      const seg = computeRailSegment(stA.lat, stA.lng, stB.lat, stB.lng);
       const r = Math.max(0, Math.min(1, (nowSec - stA.ts) / (stB.ts - stA.ts)));
       const exactIdx = r * (seg.length - 1);
       const idx = Math.min(seg.length - 1, Math.floor(exactIdx));
@@ -1626,7 +1625,7 @@
         const a = train.stops[i], b = train.stops[i + 1];
         const seg = computeRailSegment(a.lat, a.lng, b.lat, b.lng);
         const passed = a.passed && b.passed;
-        L.polyline(smoothRouteCoords(seg, 1), { pane: "hiPane", color: passed ? "#94a3b8" : color, weight: passed ? 4 : 6, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(routeLayerGroup);
+        L.polyline(seg, { pane: "hiPane", color: passed ? "#94a3b8" : color, weight: passed ? 4 : 6, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(routeLayerGroup);
       }
       train.stops.forEach((st, idx) => {
         const isTr = transferName && isSameStation(st.name, transferName);
