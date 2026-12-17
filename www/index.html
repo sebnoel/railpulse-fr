@@ -1838,9 +1838,36 @@
       if (!t1 || !t1.isRunning) return;
       const cPan = getExactCarsOnPolyline(t1, Date.now() / 1000, 3, 24);
       const aPan = cPan[1] || cPan[0];
-      isProgrammaticMove = true;
-      map.panTo([aPan.lat, aPan.lng], { animate: true, duration: 0.9, easeLinearity: 0.25 });
-      setTimeout(() => { isProgrammaticMove = false; }, 950);
+      const pt = map.latLngToContainerPoint([aPan.lat, aPan.lng]);
+      const sz = map.getSize();
+
+      // Marges de sécurité (plus grandes en haut/bas à cause des panneaux UI)
+      const marginX = sz.x * 0.16;
+      const topSafe = Math.min(280, sz.y * 0.34);
+      const bottomSafe = sz.y - Math.min(240, sz.y * 0.28);
+
+      const outX = pt.x < marginX || pt.x > sz.x - marginX;
+      const outY = pt.y < topSafe || pt.y > bottomSafe;
+
+      if (outX || outY) {
+        // Direction d avance du train (avant -> milieu) pour anticiper et le garder visible longtemps
+        const pHead = map.latLngToContainerPoint([cPan[0].lat, cPan[0].lng]);
+        let vx = pHead.x - pt.x, vy = pHead.y - pt.y;
+        const vLen = Math.hypot(vx, vy) || 1;
+        vx /= vLen; vy /= vLen;
+
+        // Point cible dans la zone visible (légèrement décalé à l opposé de la direction de marche)
+        const visibleCenterY = (topSafe + bottomSafe) * 0.5;
+        const targetX = sz.x * 0.5 - vx * (sz.x * 0.18);
+        const targetY = visibleCenterY - vy * ((bottomSafe - topSafe) * 0.18);
+
+        const dx = Math.round(pt.x - targetX);
+        const dy = Math.round(pt.y - targetY);
+
+        isProgrammaticMove = true;
+        map.panBy([dx, dy], { animate: true, duration: 1.2, easeLinearity: 0.2 });
+        setTimeout(() => { isProgrammaticMove = false; }, 1250);
+      }
     }, 1000);
   </script>
 </body>
