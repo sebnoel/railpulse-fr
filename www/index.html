@@ -759,7 +759,6 @@
     const markers = {};
     let followTrain = false;
     let isProgrammaticMove = false;
-    map.on("zoomstart", () => { if (!isProgrammaticMove) followTrain = false; });
     map.on("dragstart", () => {
       if (!isProgrammaticMove) followTrain = false;
     });
