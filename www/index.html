@@ -1787,7 +1787,7 @@
         }
         // 2. Fallback propre : dernier cap valide connu (évite de revenir à 0° / Nord en travers de la voie)
         if (fixBrg === null) {
-          fixBrg = (window._lastValidBrg && window._lastValidBrg[t.id]) || t.bearing || 0;
+          fixBrg = (window._lastValidBrg && window._lastValidBrg[t.id]) ? window._lastValidBrg[t.id] : (t.bearing || 90);
         } else {
           window._lastValidBrg = window._lastValidBrg || {};
           window._lastValidBrg[t.id] = fixBrg;
