@@ -516,9 +516,9 @@
       <div id="ui-official-text"></div>
     </div>
 
-    <div class="alert-box safe" id="ui-risk-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <div class="alert-box safe" id="ui-risk-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
       <span>✅</span>
-      <div id="ui-risk-text">Prêt à analyser votre itinéraire en temps réel.<span id="ui-fix-badge" style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(148,163,184,0.2);color:#cbd5e1;white-space:nowrap;flex-shrink:0;">⏱ Théorique</span></div>
+      <div id="ui-risk-text">Prêt à analyser votre itinéraire en temps réel.</div><span id="ui-fix-badge" style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(148,163,184,0.2);color:#cbd5e1;white-space:nowrap;flex-shrink:0;">⏱ Théorique</span></div>
     </div>
 
     <div class="stops-container" id="ui-stops-list"></div>
@@ -2093,7 +2093,7 @@
           // Si le Wi-Fi SNCF répond bien (< 10s), on le garde prioritaire
           if (Date.now() - window._lastWifiSuccessMs < 10000) return;
           // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 1500 m)
-          if (pos.coords.accuracy && pos.coords.accuracy > 3000) return;
+          if (pos.coords.accuracy && pos.coords.accuracy > 1000) return;
           window._wifiTrainFix = {
             lat: pos.coords.latitude,
             lon: pos.coords.longitude,
@@ -2147,9 +2147,6 @@
 
     window._uiTickTimer = setInterval(() => {
       if (typeof window._updateFixBadge === "function") window._updateFixBadge();
-      if (typeof activeItinerary !== "undefined" && activeItinerary && typeof analyzeActiveItinerary === "function") {
-        analyzeActiveItinerary();
-      }
     }, 1000);
 
     window._adaptiveStopScan = setInterval(() => {
