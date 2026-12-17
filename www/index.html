@@ -840,10 +840,32 @@
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/pasteur|hall\s*1.*|1\s*et\s*2/g, '')
         .replace(/[^a-z0-9]/g, ' ')
-        .replace(/\bsaint\b/g, 'st')
-        .replace(/\bsainte\b/g, 'ste')
+        .replace(/\b(saint|st)\b/g, 'saint')
+        .replace(/\b(sainte|ste)\b/g, 'sainte')
+        .replace(/\bmt\b/g, 'mont')
+        .replace(/\bcdg\b/g, 'charles de gaulle')
         .replace(/\s+/g, ' ')
         .trim();
+    }
+
+    function stationFuzzyMatch(stationName, rawQuery) {
+      const s = normTxt(stationName);
+      const q = normTxt(rawQuery);
+      if (!q) return false;
+      if (s.includes(q)) return true;
+      // Découpe la recherche en mots et vérifie que chaque mot matche un début de mot de la gare
+      const qTokens = q.split(' ').filter(Boolean);
+      const sTokens = s.split(' ').filter(Boolean);
+      return qTokens.every(qt =>
+        sTokens.some(st =>
+          st.startsWith(qt) ||
+          // Autorise "sa", "sai", "sain" -> "saint"/"sainte" (et "st"/"ste")
+          (qt === 'st' && (st === 'saint' || st === 'sainte')) ||
+          (qt === 'ste' && st === 'sainte') ||
+          (st === 'saint' && 'saint'.startsWith(qt)) ||
+          (st === 'sainte' && 'sainte'.startsWith(qt))
+        )
+      );
     }
 
     function isSameStation(stationName, userQuery) {
@@ -904,7 +926,7 @@
 
       const norm = str => str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ' ').replace(/\bsaint\b/g, 'st').trim();
       const stationMatches = Array.from(stationPool.values())
-        .filter(name => norm(name).includes(q))
+        .filter(name => stationFuzzyMatch(name, input.value))
         .sort((a, b) => (norm(b).startsWith(q) - norm(a).startsWith(q)) || (a.length - b.length))
         .slice(0, 8)
         .map(name => {
