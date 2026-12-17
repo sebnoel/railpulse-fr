@@ -322,6 +322,7 @@
       <input type="url" id="worker-url" class="input-field" />
       <label>Temps de marche minimum en gare (minutes)</label>
       <input type="number" id="min-transfer-walk" class="input-field" min="2" max="45" value="6" />
+      <button class="btn btn-secondary" style="width:100%; margin-bottom:10px;" onclick="forceReloadCatalog()">🔄 Recharger les horaires du jour</button>
       <div class="btn-row">
         <button class="btn btn-secondary" onclick="closeSettings()">Annuler</button>
         <button class="btn btn-primary" onclick="saveSettings()">Enregistrer</button>
@@ -1146,6 +1147,11 @@
     }
     function closeSettings() {
       document.getElementById('settings-modal').classList.remove('open');
+    }
+    function forceReloadCatalog() {
+      localStorage.removeItem("railpulse_catalog_day");
+      localStorage.removeItem("railpulse_catalog_json");
+      syncCatalogFromWorker().then(() => { refreshData(); closeSettings(); });
     }
     function saveSettings() {
       const url = document.getElementById('worker-url').value.trim();
