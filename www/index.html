@@ -759,8 +759,9 @@
     const markers = {};
     let followTrain = false;
     let isProgrammaticMove = false;
+    window._lastUserDragMs = 0;
     map.on("dragstart", () => {
-      if (!isProgrammaticMove) followTrain = false;
+      if (!isProgrammaticMove) window._lastUserDragMs = Date.now();
     });
     function smoothFocusOnTrain(trainId, zoomLevel) {
       const tr = allTrains.find(t => t.id === trainId);
@@ -1832,7 +1833,8 @@
     startSmoothTrainLoop();
     setInterval(refreshData, 20000);
     setInterval(() => {
-      if (!activeItinerary || !allTrains.length || !followTrain || isProgrammaticMove) return;
+      if (!activeItinerary || !allTrains.length || isProgrammaticMove) return;
+      if (Date.now() - (window._lastUserDragMs || 0) < 4000) return;
       const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
       if (!t1 || !t1.isRunning) return;
       const cPan = getExactCarsOnPolyline(t1, Date.now() / 1000, 3, 24);
