@@ -144,6 +144,23 @@
     .badge.ok { background: rgba(16, 185, 129, 0.2); color: var(--green); border: 1px solid rgba(16,185,129,0.4); }
     .badge.warn { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245,158,11,0.4); }
     .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
+    .sheet-pin-btn {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      background: rgba(148,163,184,0.16); border: 1px solid rgba(148,163,184,0.3);
+      color: var(--text); font-size: 13px; line-height: 1;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .sheet-pin-btn.pinned {
+      background: rgba(59,130,246,0.28); border-color: var(--blue);
+      box-shadow: 0 0 8px rgba(59,130,246,0.5);
+    }
+    .status-toast {
+      position: fixed; top: calc(var(--safe-top) + 12px); left: 16px; right: 16px; z-index: 60;
+      background: #991b1b; border: 1px solid #ef4444; color: #fef2f2;
+      border-radius: 14px; padding: 12px 14px; font-size: 13px; font-weight: 700;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.7); display: none; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .status-toast.show { display: flex; }
     .sheet-close-btn {
       width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
       background: rgba(148,163,184,0.16); border: 1px solid rgba(148,163,184,0.3);
@@ -279,6 +296,7 @@
     <div class="dropdown-panel" id="dropdown-panel"></div>
   </div>
 
+  <div id="status-toast" class="status-toast"><span id="status-toast-text"></span><button class="sheet-close-btn" onclick="this.parentElement.classList.remove('show')">×</button></div>
   <div id="map"></div>
 
   <div class="bottom-sheet" id="sheet" id="bottom-drawer" style="display:none;">
@@ -290,6 +308,7 @@
           <div class="train-sub" id="ui-route">Indiquez votre départ et votre destination pour voir les trains en direct</div>
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button class="sheet-pin-btn" id="pin-btn" onclick="togglePinTrain(event)" title="Épingler ce train pour la journée">📌</button>
           <span class="badge ok" id="ui-status-badge">--</span>
           <button class="sheet-close-btn" onclick="closeTrainCard(event)" title="Fermer">×</button>
         </div>
@@ -534,7 +553,9 @@
         if (data && data.features && data.features.length > 0) {
           rfnLines = data.features.filter(f => f.geometry && (f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString'));
           railGraph = buildRailGraph(rfnLines);
-          if (allTrains.length > 0) renderTrains(allTrains);
+          if (allTrains.length > 0) restorePinnedTripOnLoad();
+          checkPinnedStatusChange(allTrains);
+          renderTrains(allTrains);
           L.geoJSON(data, {
             style: function(feature) {
               const type = (feature.properties && feature.properties.type_ligne) || '';
@@ -642,6 +663,95 @@
         brg = (Math.atan2(Math.sin(dLng)*Math.cos(lat2), Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLng))*180/Math.PI + 360) % 360;
       }
       return [p1[0], p1[1], Math.round(brg)];
+    }
+
+    
+    const PIN_KEY = "railpulse_pinned_trip_v1";
+
+    function getPinnedTrip() {
+      try {
+        const raw = localStorage.getItem(PIN_KEY);
+        if (!raw) return null;
+        const p = JSON.parse(raw);
+        const today = new Date().toISOString().slice(0, 10);
+        if (p.day !== today) { localStorage.removeItem(PIN_KEY); return null; }
+        return p;
+      } catch (e) { return null; }
+    }
+
+    function updatePinBtn() {
+      const btn = document.getElementById("pin-btn");
+      if (!btn || !activeItinerary) return;
+      const p = getPinnedTrip();
+      const isPinned = p && p.itinerary && p.itinerary.leg1Id === activeItinerary.leg1Id && p.itinerary.leg2Id === activeItinerary.leg2Id;
+      btn.classList.toggle("pinned", Boolean(isPinned));
+    }
+
+    function showStatusToast(msg) {
+      const el = document.getElementById("status-toast");
+      const txt = document.getElementById("status-toast-text");
+      if (!el || !txt) return;
+      txt.textContent = msg;
+      el.classList.add("show");
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = 880; gain.gain.value = 0.1;
+        osc.start(); osc.stop(ctx.currentTime + 0.18);
+      } catch (e) {}
+    }
+
+    function togglePinTrain(e) {
+      if (e) e.stopPropagation();
+      if (!activeItinerary) return;
+      const existing = getPinnedTrip();
+      const same = existing && existing.itinerary.leg1Id === activeItinerary.leg1Id && existing.itinerary.leg2Id === activeItinerary.leg2Id;
+      if (same) {
+        localStorage.removeItem(PIN_KEY);
+      } else {
+        const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
+        localStorage.setItem(PIN_KEY, JSON.stringify({
+          day: new Date().toISOString().slice(0, 10),
+          itinerary: activeItinerary,
+          lastDelayMin: t1 ? (t1.delayMin || 0) : 0,
+          lastAlert: t1 ? (t1.officialAlert || "") : ""
+        }));
+      }
+      updatePinBtn();
+    }
+
+    function checkPinnedStatusChange(trains) {
+      const p = getPinnedTrip();
+      if (!p || !p.itinerary) return;
+      const t1 = trains.find(t => t.id === p.itinerary.leg1Id);
+      if (!t1) return;
+      const newDelay = t1.delayMin || 0;
+      const newAlert = t1.officialAlert || "";
+      if (newDelay !== p.lastDelayMin) {
+        showStatusToast(newDelay > 0
+          ? ("⚠️ " + t1.id + " : nouveau retard annoncé (+" + newDelay + " min)")
+          : ("✅ " + t1.id + " : de nouveau à l’heure"));
+        p.lastDelayMin = newDelay;
+        localStorage.setItem(PIN_KEY, JSON.stringify(p));
+      } else if (newAlert && newAlert !== p.lastAlert) {
+        showStatusToast("📢 " + t1.id + " : " + newAlert);
+        p.lastAlert = newAlert;
+        localStorage.setItem(PIN_KEY, JSON.stringify(p));
+      }
+    }
+
+    function restorePinnedTripOnLoad() {
+      const p = getPinnedTrip();
+      if (!p || !p.itinerary) return;
+      if (!activeItinerary) {
+        activeItinerary = p.itinerary;
+        const sh = document.getElementById("sheet");
+        if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; }
+        updatePinBtn();
+      }
     }
 
     function closeTrainCard(e) {
