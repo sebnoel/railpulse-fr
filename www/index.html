@@ -2111,6 +2111,12 @@
     // Watcher GPS démarré uniquement quand un trajet est suivi
 
     // Sonde prioritaire Wi-Fi SNCF toutes les 4s (TGV / Intercités équipés)
+    window._uiTickTimer = setInterval(() => {
+      if (typeof activeItinerary !== "undefined" && activeItinerary && typeof analyzeActiveItinerary === "function") {
+        analyzeActiveItinerary();
+      }
+    }, 1000);
+
     window._adaptiveStopScan = setInterval(() => {
       if (!activeItinerary || !activeItinerary.leg1Id) {
         stopHybridPositionWatch();
