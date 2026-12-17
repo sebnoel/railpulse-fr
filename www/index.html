@@ -384,6 +384,9 @@
         <button id="mode-running" class="mode-btn active" onclick="setSearchMode('running')">🚄 En circulation</button>
         <button id="mode-upcoming" class="mode-btn" onclick="setSearchMode('upcoming')">🕒 À venir (aujourd’hui)</button>
       </div>
+      <button id="im-on-train-btn" onclick="detectMyCurrentTrain()" style="width:100%; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.45); color:#a7f3d0; border-radius:11px; padding:8px 10px; font-size:12.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+        📍 Je suis dans le train
+      </button>
       <div class="time-row" id="time-row" style="display:none !important;">
         <input type="time" id="when-input" class="time-input" />
         <button class="search-cta" onclick="findItineraries()">Voir</button>
@@ -985,15 +988,23 @@
     function closeTrainCard(e) {
       if (e) e.stopPropagation();
       followTrain = false;
-      activeItinerary = null; if (typeof updateTopBarMode === "function") updateTopBarMode();
+      activeItinerary = null;
+      candidateTrainIds.clear();
+      proposedOptions = [];
+      // Désépingler pour éviter que refreshData() ne rouvre le train quelques secondes plus tard
+      const existingPin = getPinnedTrip();
+      if (existingPin) {
+        localStorage.removeItem(PIN_KEY);
+        if (existingPin.itinerary) syncPinToWorker(existingPin.itinerary, false);
+      }
       routeLayerGroup.clearLayers();
       const sh = document.getElementById("sheet");
       if (sh) { sh.classList.remove("visible", "expanded"); sh.style.display = "none"; }
-      if (proposedOptions.length > 0) {
-        document.getElementById("dropdown-panel").classList.add("open");
-      }
+      const panel = document.getElementById("dropdown-panel");
+      if (panel) panel.classList.remove("open");
+      if (typeof updateTopBarMode === "function") updateTopBarMode();
       renderTrains(allTrains);
-      centerOnItinerary();
+      map.setView([47.5, 1.5], 6, { animate: true, duration: 0.8 });
     }
 
     function updateTopBarMode() {
@@ -1030,6 +1041,71 @@
       return minDist < 35 ? [bestCoord[1], bestCoord[0]] : [lat, lng];
     }
 
+    
+    function detectMyCurrentTrain() {
+      const btn = document.getElementById("im-on-train-btn");
+      if (!navigator.geolocation) {
+        showStatusToast("Géolocalisation indisponible sur cet appareil.");
+        return;
+      }
+      if (!allTrains || !allTrains.length) {
+        showStatusToast("Chargement des trains en cours, réessaie dans un instant.");
+        return;
+      }
+      const prevLabel = btn ? btn.innerHTML : "";
+      if (btn) btn.innerHTML = "📡 Recherche du train autour de vous...";
+
+      navigator.geolocation.getCurrentPosition(pos => {
+        if (btn) btn.innerHTML = prevLabel;
+        const { latitude, longitude } = pos.coords;
+        const nowSec = Math.floor(Date.now() / 1000);
+        let bestTrain = null;
+        let bestKm = Infinity;
+
+        allTrains.forEach(t => {
+          if (!t.isRunning) return;
+          const p = getTrainRailPosition(t, nowSec);
+          const d = distKm(latitude, longitude, p[0], p[1]);
+          if (d < bestKm) {
+            bestKm = d;
+            bestTrain = t;
+          }
+        });
+
+        if (!bestTrain || bestKm > 15) {
+          showStatusToast("Aucun train en circulation détecté à moins de 15 km.");
+          return;
+        }
+
+        // Sélectionner directement le train et l épingler
+        activeItinerary = {
+          leg1Id: bestTrain.id,
+          leg2Id: null,
+          transferStation: null,
+          originName: bestTrain.origin || (bestTrain.stops && bestTrain.stops[0] && bestTrain.stops[0].name) || "",
+          destName: bestTrain.destination || (bestTrain.stops && bestTrain.stops[bestTrain.stops.length - 1] && bestTrain.stops[bestTrain.stops.length - 1].name) || ""
+        };
+        localStorage.setItem(PIN_KEY, JSON.stringify({
+          day: new Date().toISOString().slice(0, 10),
+          itinerary: activeItinerary,
+          lastDelayMin: bestTrain.delayMin || 0,
+          lastAlert: bestTrain.officialAlert || ""
+        }));
+        syncPinToWorker(activeItinerary, true);
+        const panel = document.getElementById("dropdown-panel");
+        if (panel) panel.classList.remove("open");
+        const sh = document.getElementById("sheet");
+        if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; }
+        if (typeof updateTopBarMode === "function") updateTopBarMode();
+        updatePinBtn();
+        renderTrains(allTrains);
+        followTrain = true;
+        smoothFocusOnTrain(bestTrain.id, 10);
+      }, () => {
+        if (btn) btn.innerHTML = prevLabel;
+        showStatusToast("Impossible d obtenir la position GPS.");
+      }, { enableHighAccuracy: true, timeout: 8000 });
+    }
     function detectNearestStation() {
       if (!navigator.geolocation || allStations.length === 0) return;
       navigator.geolocation.getCurrentPosition(pos => {
