@@ -587,7 +587,7 @@
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
     const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
-    const map = L.map("map", { zoomControl: false, minZoom: 5.5, maxBounds: [[39.0, -8.5], [53.5, 13.0]], maxBoundsViscosity: 0.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.6, 2.2], 6);
+    const map = L.map("map", { zoomControl: false, minZoom: 5.5, maxBounds: [[39.0, -8.5], [53.5, 13.0]], maxBoundsViscosity: 0.0, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.6, 2.2], 6);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
@@ -858,7 +858,7 @@
       document.getElementById('dropdown-panel').classList.remove('open');
       const sh = document.getElementById('sheet'); if (sh) { sh.classList.add('visible'); sh.style.display = 'flex'; }
       renderTrains(allTrains);
-      if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6);
+      if (Date.now() > (window._userMapLockUntil || 0)) if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6);
     }
 
     const markers = {};
@@ -1106,7 +1106,7 @@
       if (panel) panel.classList.remove("open");
       if (typeof updateTopBarMode === "function") updateTopBarMode();
       renderTrains(allTrains);
-      if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6, { animate: true, duration: 0.8 });
+      if (Date.now() > (window._userMapLockUntil || 0)) if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6, { animate: true, duration: 0.8 });
     }
 
     function updateTopBarMode() {
