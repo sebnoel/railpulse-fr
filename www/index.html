@@ -2051,7 +2051,8 @@
         .then(r => r.ok ? r.json() : null)
         .then(d => {
           if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
-            window._wifiTrainFix = {
+            window._timeOffsetSec = window._timeOffsetSec || {};
+    window._wifiTrainFix = {
               lat: d.latitude,
               lon: d.longitude,
               speedKmh: typeof d.speed === "number" ? Math.round(d.speed * 3.6) : null,
@@ -2104,7 +2105,7 @@
           // Si le Wi-Fi SNCF répond bien (< 10s), on le garde prioritaire
           if (Date.now() - window._lastWifiSuccessMs < 10000) return;
           // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 1500 m)
-          if (pos.coords.accuracy && pos.coords.accuracy > 300) return;
+          if (pos.coords.accuracy && pos.coords.accuracy > 100) return;
           window._wifiTrainFix = {
             lat: pos.coords.latitude,
             lon: pos.coords.longitude,
