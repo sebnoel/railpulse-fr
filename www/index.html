@@ -1646,11 +1646,20 @@
     }
 
     function analyzeActiveItinerary(trains) {
-      routeLayerGroup.clearLayers();
-      if (!activeItinerary) return;
+      if (!activeItinerary) {
+        routeLayerGroup.clearLayers();
+        window._drawnItineraryKey = null;
+        return;
+      }
       const t1 = trains.find(t => t.id === activeItinerary.leg1Id);
       if (!t1) return;
       const t2 = activeItinerary.leg2Id ? trains.find(t => t.id === activeItinerary.leg2Id) : null;
+      const wantKey = t1.id + "|" + (t2 ? t2.id : "") + "|" + (map.getZoom && map.getZoom() >= 12 ? "hi" : "lo");
+      if (window._drawnItineraryKey !== wantKey) {
+        routeLayerGroup.clearLayers();
+        window._drawnItineraryKey = wantKey;
+        // (déjà dessiné uniquement si le trajet ou le seuil de zoom a changé)
+      }
       const nextStopObj = (t1.stops || []).find(s => s.ts > Math.floor(Date.now() / 1000));
       const inEl = document.getElementById("ui-next-stop-in");
       if (inEl) {
