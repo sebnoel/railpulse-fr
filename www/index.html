@@ -354,14 +354,14 @@
     }
 
     .same-line-dot {
-      width: 14px;
-      height: 14px;
+      width: 28px;
+      height: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
-      opacity: 0.82;
+      opacity: 0.96;
       pointer-events: auto;
-      filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6));
+      filter: drop-shadow(0 1px 3px rgba(0,0,0,0.85));
     }
     .low-zoom-train .train-car-2,
     .low-zoom-train .tgv-car-back,
@@ -1808,12 +1808,12 @@
           angle = (Math.atan2(dx, dy) * 180) / Math.PI;
         }
 
-        const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#ffffff";
+        const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#f59e0b";
         const icon = L.divIcon({
           className: "same-line-dot",
-          iconSize: [18, 18],
-          iconAnchor: [9, 9],
-          html: `<svg width="14" height="14" viewBox="0 0 18 18" style="transform: rotate(${angle}deg);"><circle cx="9" cy="9" r="7" fill="#0f172a" fill-opacity="0.72"/><path d="M9 2.2 L13.5 13.8 L9 11 L4.5 13.8 Z" fill="${color}" stroke="#0f172a" stroke-width="1.6"/></svg>`
+          iconSize: [28, 16],
+          iconAnchor: [14, 8],
+          html: `<svg width="28" height="16" viewBox="0 0 28 16" style="transform: rotate(${angle - 90}deg);"><rect x="2" y="3.5" width="24" height="9" rx="4.5" fill="${color}" stroke="#0f172a" stroke-width="1.8"/><path d="M21 5 L25.5 8 L21 11 Z" fill="#0f172a"/></svg>`
         });
 
         L.marker([pos[0], pos[1]], { icon, zIndexOffset: 450 })
