@@ -587,7 +587,7 @@
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
     const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
-    const map = L.map("map", { zoomControl: false, minZoom: 5.5, maxBounds: [[39.0, -8.5], [53.5, 13.0]], maxBoundsViscosity: 0.0, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.6, 2.2], 6);
+    const map = L.map("map", { zoomControl: false, minZoom: 5.5, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.6, 2.2], 6);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
@@ -2728,6 +2728,47 @@
         });
         clearInterval(waitL);
       }
+    }, 50);
+  })();
+  </script>
+
+  <script>
+  (function() {
+    if (window._rpDirectMapGuard) return;
+    window._rpDirectMapGuard = true;
+    window._userMapLockUntil = window._userMapLockUntil || 0;
+
+    function lock20s() {
+      window._userMapLockUntil = Date.now() + 20000;
+    }
+
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) lock20s();
+    }, { passive: true, capture: true });
+
+    document.addEventListener("touchstart", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) lock20s();
+    }, { passive: true, capture: true });
+
+    const timer = setInterval(() => {
+      const m = window.map;
+      if (!m || m._rpDirectGuarded) return;
+      m._rpDirectGuarded = true;
+      clearInterval(timer);
+
+      ["setView", "fitBounds", "flyTo", "panTo"].forEach((fn) => {
+        const orig = m[fn];
+        if (typeof orig !== "function") return;
+        m[fn] = function(...args) {
+          const last = args[args.length - 1];
+          const force = last && typeof last === "object" && last._forceUser === true;
+          if (!force && this._loaded && Date.now() < (window._userMapLockUntil || 0)) {
+            console.warn("[RP-BLOCKED]", fn, args[0]);
+            return this;
+          }
+          return orig.apply(this, args);
+        };
+      });
     }, 50);
   })();
   </script>
