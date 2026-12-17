@@ -911,7 +911,9 @@
         return [p[0], p[1], 0];
       }
       const seg = computeRailSegment(stA.lat, stA.lng, stB.lat, stB.lng);
-      const r = Math.max(0, Math.min(1, (nowSec - stA.ts) / (stB.ts - stA.ts)));
+      const _tDepStart1 = (_manDep1 && _manDep1.stopTs === stA.ts) ? _manDep1.forcedAtSec : stA.ts;
+      const _tSpan1 = Math.max(60, stB.ts - stA.ts);
+      const r = Math.max(0, Math.min(1, (nowSec - _tDepStart1) / _tSpan1));
       const exactIdx = r * (seg.length - 1);
       const idx = Math.min(seg.length - 1, Math.floor(exactIdx));
       const frac = exactIdx - idx;
@@ -1812,7 +1814,9 @@
         cumPx.push(cumPx[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
       }
       const totalPx = cumPx[cumPx.length - 1] || 1;
-      const rHead = Math.max(0, Math.min(1, (nowSec - stA.ts) / (stB.ts - stA.ts)));
+      const _tDepStart2 = (_manDep2 && _manDep2.stopTs === stA.ts) ? _manDep2.forcedAtSec : stA.ts;
+      const _tSpan2 = Math.max(60, stB.ts - stA.ts);
+      const rHead = Math.max(0, Math.min(1, (nowSec - _tDepStart2) / _tSpan2));
       const headPx = rHead * totalPx;
 
       const sampleAt = (dPx) => {
