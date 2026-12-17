@@ -1760,7 +1760,8 @@
     function getExactCarsOnPolyline(t, nowSec, carCount = 3, carPx = 24) {
       if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 60000) {
         const pFix = snapToRail(window._wifiTrainFix.lon, window._wifiTrainFix.lat);
-        let fixBrg = t.bearing || 0;
+        let fixBrg = null;
+        // 1. Calculer le cap à partir du segment actif stA -> stB autour de pFix
         if (t.stops && t.stops.length >= 2) {
           let nIdx = t.stops.findIndex(s => s.ts > nowSec);
           if (nIdx === -1) nIdx = t.stops.length - 1;
@@ -1772,14 +1773,24 @@
               const d = Math.hypot(seg[i][0] - pFix[0], seg[i][1] - pFix[1]);
               if (d < bestD) { bestD = d; bestI = i; }
             }
-            const a = seg[Math.max(0, bestI - 1)];
-            const b = seg[Math.min(seg.length - 1, bestI + 1)];
-            if (a && b && (a[0] !== b[0] || a[1] !== b[1])) {
-              const pa = map.latLngToContainerPoint(a);
-              const pb = map.latLngToContainerPoint(b);
-              fixBrg = (Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * 180 / Math.PI + 360) % 360;
+            // Si pFix est à moins de 500m du segment, on prend l orientation exacte de ce segment
+            if (bestD < 0.005) {
+              const a = seg[Math.max(0, bestI - 1)];
+              const b = seg[Math.min(seg.length - 1, bestI + 1)];
+              if (a && b && (a[0] !== b[0] || a[1] !== b[1])) {
+                const pa = map.latLngToContainerPoint(a);
+                const pb = map.latLngToContainerPoint(b);
+                fixBrg = (Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * 180 / Math.PI + 360) % 360;
+              }
             }
           }
+        }
+        // 2. Fallback propre : dernier cap valide connu (évite de revenir à 0° / Nord en travers de la voie)
+        if (fixBrg === null) {
+          fixBrg = (window._lastValidBrg && window._lastValidBrg[t.id]) || t.bearing || 0;
+        } else {
+          window._lastValidBrg = window._lastValidBrg || {};
+          window._lastValidBrg[t.id] = fixBrg;
         }
         return Array.from({ length: carCount }, () => ({ lat: pFix[0], lng: pFix[1], brg: Math.round(fixBrg) }));
       }
