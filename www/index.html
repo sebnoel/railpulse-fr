@@ -59,7 +59,19 @@
     }
 
     /* Boîte de planification de trajet (Où / Quand) */
+    .top-bar.tracking .planner-card {
+      transform: translateY(-140%);
+      opacity: 0;
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      margin: 0;
+      border-width: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
     .planner-card {
+      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, max-height 0.4s ease, padding 0.4s ease;
       pointer-events: auto; background: var(--card); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
       border: 1px solid var(--border); border-radius: 18px; padding: 10px;
       box-shadow: 0 10px 25px rgba(0,0,0,0.55); display: flex; flex-direction: column; gap: 7px;
@@ -727,7 +739,7 @@
     syncCatalogFromWorker();
 
     let allStations = [];
-    let activeItinerary = null; // { leg1Id, leg2Id, transferStation, originName, destName }
+    let activeItinerary = null; if (typeof updateTopBarMode === "function") updateTopBarMode(); // { leg1Id, leg2Id, transferStation, originName, destName }
     let proposedOptions = [];
 
     let searchMode = 'running'; // 'running' | 'upcoming'
@@ -747,7 +759,7 @@
     function clearItineraryFocus() {
       const bd = document.getElementById("bottom-drawer"); if (bd) bd.style.display = "none";
       document.querySelector(".bottom-card")?.classList.remove("visible");
-      activeItinerary = null;
+      activeItinerary = null; if (typeof updateTopBarMode === "function") updateTopBarMode();
       candidateTrainIds.clear();
       routeLayerGroup.clearLayers();
       document.getElementById('dropdown-panel').classList.remove('open');
@@ -953,7 +965,7 @@
       if (!activeItinerary) {
         activeItinerary = p.itinerary;
         const sh = document.getElementById("sheet");
-        if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; }
+        if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; } if (typeof updateTopBarMode === "function") updateTopBarMode();
         updatePinBtn();
         if (allTrains && allTrains.length > 0) {
           analyzeActiveItinerary(allTrains);
@@ -966,7 +978,7 @@
     function closeTrainCard(e) {
       if (e) e.stopPropagation();
       followTrain = false;
-      activeItinerary = null;
+      activeItinerary = null; if (typeof updateTopBarMode === "function") updateTopBarMode();
       routeLayerGroup.clearLayers();
       const sh = document.getElementById("sheet");
       if (sh) { sh.classList.remove("visible", "expanded"); sh.style.display = "none"; }
@@ -977,6 +989,10 @@
       centerOnItinerary();
     }
 
+    function updateTopBarMode() {
+      const tb = document.querySelector(".top-bar");
+      if (tb) tb.classList.toggle("tracking", Boolean(activeItinerary));
+    }
     function toggleSheet() {
       document.getElementById('sheet').classList.toggle('expanded');
     }
@@ -1200,7 +1216,7 @@
       const panel = document.getElementById("dropdown-panel");
       if (!origRaw || !destRaw) return;
 
-      activeItinerary = null;
+      activeItinerary = null; if (typeof updateTopBarMode === "function") updateTopBarMode();
       candidateTrainIds = new Set();
       routeLayerGroup.clearLayers();
       const sh = document.getElementById("sheet");
@@ -1310,7 +1326,7 @@
       activeItinerary = { leg1Id: tr.id, leg2Id: null, transferStation: null, originName: tr.origin, destName: tr.destination };
       document.getElementById("dropdown-panel").classList.remove("open");
       const sh = document.getElementById("sheet");
-      if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; }
+      if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; } if (typeof updateTopBarMode === "function") updateTopBarMode();
       renderTrains(allTrains);
       centerOnItinerary();
     }
@@ -1321,7 +1337,7 @@
       activeItinerary = { leg1Id: opt.leg1Id, leg2Id: opt.leg2Id, transferStation: opt.transferStation, originName: opt.originName, destName: opt.destName };
       document.getElementById("dropdown-panel").classList.remove("open");
       const sh = document.getElementById("sheet");
-      if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; }
+      if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; } if (typeof updateTopBarMode === "function") updateTopBarMode();
       renderTrains(allTrains);
       const tSel = allTrains.find(t => t.id === activeItinerary.leg1Id);
       if (tSel && tSel.isRunning) {
@@ -1842,10 +1858,14 @@
       const pt = map.latLngToContainerPoint([aPan.lat, aPan.lng]);
       const sz = map.getSize();
 
-      // Marges de sécurité (plus grandes en haut/bas à cause des panneaux UI)
-      const marginX = sz.x * 0.16;
-      const topSafe = Math.min(280, sz.y * 0.34);
-      const bottomSafe = sz.y - Math.min(240, sz.y * 0.28);
+      // Marges réelles de la carte VISIBLE (quel que soit l état des panneaux au-dessus)
+      const topRowEl = document.querySelector(".top-row");
+      const sheetEl = document.getElementById("sheet");
+      const marginX = Math.max(48, sz.x * 0.14);
+      const topSafe = (topRowEl ? topRowEl.getBoundingClientRect().bottom : 80) + 56;
+      const bottomSafe = (sheetEl && sheetEl.classList.contains("visible")
+        ? sheetEl.getBoundingClientRect().top
+        : sz.y) - 65;
 
       const outX = pt.x < marginX || pt.x > sz.x - marginX;
       const outY = pt.y < topSafe || pt.y > bottomSafe;
