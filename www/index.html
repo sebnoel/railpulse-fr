@@ -1752,7 +1752,7 @@
       });
     };
     map.on("zoom", onMapZoom);
-    map.on("zoomend", onMapZoom);
+    map.on("zoomend", () => { if (allTrains && allTrains.length) renderTrains(allTrains); });
     refreshData(); closeSettings(); });
     }
     function saveSettings() {
@@ -1807,6 +1807,11 @@
       const nowSec = Math.floor(Date.now() / 1000);
       const pos = getTrainRailPosition(t1, nowSec);
       const z1 = map.getZoom ? map.getZoom() : 10;
+      if (window._lastTrainZoom !== z1 && allTrains && allTrains.length) {
+        window._lastTrainZoom = z1;
+        renderTrains(allTrains);
+        return;
+      }
       const sc1 = z1 >= 11 ? 1.0 : (z1 === 10 ? 0.82 : (z1 === 9 ? 0.68 : (z1 === 8 ? 0.56 : 0.65)));
       const cars1 = getTrainCarPositions(t1, nowSec, 3, Math.round(24 * sc1));
       const anchor1 = cars1[1] || cars1[0];
