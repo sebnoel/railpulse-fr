@@ -2073,8 +2073,8 @@
         const color = isLeg1 ? "#10b981" : (isLeg2 ? "#a855f7" : (t.delayMin > 5 ? "#ef4444" : (isTGV ? "#10b981" : "#38bdf8")));
         const isActive = Boolean(isLeg1 || isLeg2);
         const z = map.getZoom ? map.getZoom() : 10;
-        const show3Cars = z >= 8;
-        const showSingleTrain = z === 7;
+        const show3Cars = z >= 12;
+        const showSingleTrain = z >= 7 && z < 12;
         const scale = z >= 11 ? 1.0 : (z === 10 ? 0.82 : (z === 9 ? 0.68 : (z === 8 ? 0.56 : 0.7)));
         const carSpacing = Math.round((isActive ? 24 : 17) * scale);
         const cars = getTrainCarPositions(t, nowSec, 3, carSpacing);
@@ -2281,7 +2281,7 @@
                 if (el && anchor1.x !== undefined) {
                   
                   m1.setLatLng([anchor1.lat, anchor1.lng]);
-                  if (z1 >= 8) {
+                  if (z1 >= 12) {
                     const svgEl = el.querySelector("svg");
                     const gEl = svgEl && svgEl.querySelector("g");
                     if (gEl) {
