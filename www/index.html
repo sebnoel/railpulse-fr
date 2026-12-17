@@ -819,6 +819,9 @@
     
     function displayStationName(n) { return (n && n.toLowerCase().includes('vaugirard')) ? 'Paris-Montparnasse' : (n || ''); }
     function getTrainRailPosition(t, nowSec) {
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 15000) {
+        return [window._wifiTrainFix.lat, window._wifiTrainFix.lon];
+      }
       if (!t || !t.stops || t.stops.length < 2) return [t.lat, t.lng, 0];
       if (!t.isRunning) {
         const [lat0, lng0] = snapToRail(t.stops[0].lng, t.stops[0].lat);
@@ -1854,6 +1857,30 @@
       }
       return pts;
     }
+
+    
+    window._wifiTrainFix = null;
+    setInterval(() => {
+      if (!activeItinerary || !activeItinerary.leg1Id) {
+        window._wifiTrainFix = null;
+        return;
+      }
+      fetch("https://wifi.sncf/router/api/train/gps")
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
+            window._wifiTrainFix = {
+              lat: d.latitude,
+              lon: d.longitude,
+              speedKmh: typeof d.speed === "number" ? Math.round(d.speed * 3.6) : null,
+              ts: Date.now()
+            };
+          }
+        })
+        .catch(() => {
+          // Pas sur le Wi-Fi SNCF : on garde la position théorique
+        });
+    }, 5000);
 
     function renderTrains(trains) {
       const isLowZoomForTrain = map.getZoom() < 10;
