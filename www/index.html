@@ -1689,7 +1689,8 @@
             const wifiOk = window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 60000;
             const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
 
-            if (distNext <= 0.8) {
+            const _arrRad = (window._wifiTrainFix && window._wifiTrainFix.source === "cell") ? 1.5 : 0.8;
+            if (distNext <= _arrRad) {
               const earlyMin = Math.floor(diffSec / 60);
               inEl.textContent = earlyMin >= 1 ? ("Arrivé (" + earlyMin + " min d'avance)") : "En gare";
             } else if (diffSec > 0) {
@@ -2092,7 +2093,7 @@
           // Si le Wi-Fi SNCF répond bien (< 10s), on le garde prioritaire
           if (Date.now() - window._lastWifiSuccessMs < 10000) return;
           // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 1500 m)
-          if (pos.coords.accuracy && pos.coords.accuracy > 1500) return;
+          if (pos.coords.accuracy && pos.coords.accuracy > 3000) return;
           window._wifiTrainFix = {
             lat: pos.coords.latitude,
             lon: pos.coords.longitude,
