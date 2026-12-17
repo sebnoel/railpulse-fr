@@ -157,10 +157,16 @@
     .badge.warn { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245,158,11,0.4); }
     .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
     .sheet-pin-btn {
-      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      position: relative;
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
       background: rgba(148,163,184,0.16); border: 1px solid rgba(148,163,184,0.3);
       color: var(--text); font-size: 13px; line-height: 1;
       display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .sheet-pin-btn::after {
+      content: "";
+      position: absolute;
+      inset: -10px;
     }
     .sheet-pin-btn.pinned {
       background: rgba(59,130,246,0.28); border-color: var(--blue);
