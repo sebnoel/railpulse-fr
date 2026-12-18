@@ -2048,16 +2048,15 @@
       const roleScale = isActive ? 1.25 : (isLeg2 ? 1.05 : 0.72);
 
       if (tier === 0) {
-        const size = isActive ? 16 : 9;
-        const borderW = isActive ? 3 : 2;
+        const size = isActive ? 11 : 6;
+        const borderW = isActive ? 2 : 1.25;
         return L.divIcon({
           className: "",
-          html: `<div class="train-marker-wrap" style="width:24px;height:24px;opacity:${isActive ? 1 : 0.82};"><svg width="24" height="24" viewBox="0 0 24 24" overflow="visible"><g transform="translate(12,12) rotate(${brg}) translate(-4,-9)"><rect x="0.8" y="0.8" width="6.4" height="16.4" rx="3.2" fill="#0f172a" stroke="${color}" stroke-width="1.6"/><rect x="2.2" y="2.2" width="3.6" height="4" rx="1.5" fill="#f8fafc"/></g></svg></div>`,
+          html: `<div class="train-marker-wrap" style="width:${size}px;height:${size}px;opacity:${isActive ? 1 : 0.85};"><div style="width:${size}px;height:${size}px;border-radius:50%;background:#0f172a;border:${borderW}px solid ${color};box-shadow:0 0 ${isActive ? 6 : 2}px ${color};"></div></div>`,
           iconSize: [size, size],
           iconAnchor: [size / 2, size / 2]
         });
       }
-
       if (tier === 1) {
         const w = isActive ? 13 : 8;
         const hLen = isActive ? 32 : 18;
@@ -2357,7 +2356,16 @@
         const carSpacing = tier === 3 ? (isActive ? 24 : 15) : 14;
         const cars = getTrainCarPositions(t, nowSec, 3, carSpacing);
         const anchorCar = cars[1] || cars[0];
-        const brg = (anchorCar && typeof anchorCar.brg === "number") ? anchorCar.brg : (t.bearing || 0);
+        let brg = (anchorCar && typeof anchorCar.brg === "number") ? anchorCar.brg : (t.bearing || 0);
+        if ((!brg || brg === 0) && Array.isArray(t.stops) && t.stops.length >= 2) {
+          const idxStop = Math.max(0, t.stops.findIndex(s => s.ts > nowSec) - 1);
+          const a = t.stops[idxStop], b = t.stops[Math.min(t.stops.length - 1, idxStop + 1)];
+          if (a && b && (a.lat !== b.lat || a.lng !== b.lng)) {
+            const dLng = (b.lng - a.lng) * Math.PI / 180;
+            const l1 = a.lat * Math.PI / 180, l2 = b.lat * Math.PI / 180;
+            brg = Math.round((Math.atan2(Math.sin(dLng)*Math.cos(l2), Math.cos(l1)*Math.sin(l2)-Math.sin(l1)*Math.cos(l2)*Math.cos(dLng))*180/Math.PI + 360) % 360);
+          }
+        }
         const tagText = isActive ? ((t.type || "TGV") + " " + (t.number || "") + (t.delayMin > 0 ? " +" + t.delayMin + "m" : "")) : "";
         const tagHtml = tagText ? `<div style="position:absolute;top:${tier >= 2 ? -32 : -22}px;left:28px;white-space:nowrap;background:rgba(15,23,42,0.95);border:1.5px solid ${color};color:#f8fafc;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.75);pointer-events:none;">${tagText}</div>` : "";
         const icon = buildTierTrainIcon({
