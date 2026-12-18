@@ -1625,75 +1625,24 @@
 
     
     
+    
     function fitFranceByCardinals(animate = false) {
       if (typeof map === "undefined" || !map || typeof L === "undefined") return;
-      const cardinals = [
-        [51.034, 2.377],  // Dunkerque (Nord)
-        [48.390, -4.486], // Brest (Ouest)
-        [48.573, 7.752],  // Strasbourg (Est)
-        [42.688, 2.895]   // Perpignan (Sud)
-      ];
-      const bounds = L.latLngBounds(cardinals);
-      const topBar = document.querySelector(".top-bar");
-      const sheet = document.getElementById("sheet");
-      const zoomWrap = document.getElementById("zoom-slider-wrap");
-      const sz = map.getSize ? map.getSize() : { x: window.innerWidth, y: window.innerHeight };
-
-      const topSafe = topBar ? Math.min(Math.round(topBar.getBoundingClientRect().bottom + 10), Math.round(sz.y * 0.55)) : 120;
-      const bottomSafe = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none")
-        ? Math.max(24, Math.round(sheet.getBoundingClientRect().height + 14))
-        : 28;
-      const rightSafe = zoomWrap ? Math.max(18, Math.round(zoomWrap.getBoundingClientRect().width + 20)) : 56;
-      const leftSafe = 16;
-
-      const availW = Math.max(140, sz.x - leftSafe - rightSafe);
-      const availH = Math.max(160, sz.y - topSafe - bottomSafe);
-
-      // Zoom exact (avec demi-paliers si supporté) qui fait tenir les 4 villes dans (availW x availH)
-      const nw = bounds.getNorthWest();
-      const se = bounds.getSouthEast();
-      let bestZ = map.getMinZoom ? map.getMinZoom() : 4.8;
-      const snap = map.options && map.options.zoomSnap ? map.options.zoomSnap : 0.25;
-      for (let z = 4.8; z <= 7.0; z += snap) {
-        const pNW = map.project(nw, z);
-        const pSE = map.project(se, z);
-        if (Math.abs(pSE.x - pNW.x) <= availW && Math.abs(pSE.y - pNW.y) <= availH) {
-          bestZ = Number(z.toFixed(2));
-        }
-      }
-
-      const pCenterBounds = map.project(bounds.getCenter(), bestZ);
-      const targetScreenX = leftSafe + availW * 0.5;
-      const targetScreenY = topSafe + availH * 0.5;
-      const offsetX = (sz.x * 0.5) - targetScreenX;
-      const offsetY = (sz.y * 0.5) - targetScreenY;
-      const shiftedCenter = map.unproject(pCenterBounds.add([offsetX, offsetY]), bestZ);
-
-      isProgrammaticMove = true;
-      map.setView(shiftedCenter, bestZ, { animate, duration: animate ? 0.45 : 0, _forceUser: true });
-      setTimeout(() => { isProgrammaticMove = false; }, animate ? 500 : 80);
-    }
-
-    function fitFranceByCardinals(animate = false) {
-      if (typeof map === "undefined" || !map) return;
-      const FRANCE_CENTER = [47.0, 2.35]; // secteur Bourges / centre-nord France
-      const z = window.innerWidth < 500 ? 5.25 : 5.75;
       const topBar = document.querySelector(".top-bar");
       const sheet = document.getElementById("sheet");
       const sz = map.getSize ? map.getSize() : { x: window.innerWidth, y: window.innerHeight };
-      const topH = topBar ? Math.min(topBar.getBoundingClientRect().bottom, sz.y * 0.55) : 120;
-      const bottomH = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none")
-        ? Math.min(sheet.getBoundingClientRect().height, sz.y * 0.45)
-        : 28;
-      const visibleCenterY = (topH + (sz.y - bottomH)) * 0.5;
-      const offsetY = (sz.y * 0.5) - visibleCenterY;
-
-      const targetPt = map.project(FRANCE_CENTER, z).add([0, offsetY]);
-      const shiftedCenter = map.unproject(targetPt, z);
-
+      const topH = topBar ? topBar.getBoundingClientRect().bottom : 0;
+      const sheetH = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none") ? sheet.getBoundingClientRect().height : 0;
+      const isPortraitNarrow = sz.x < 500;
+      const z = isPortraitNarrow ? 5.45 : 5.9;
+      // Décale le centre vers le nord-est/sud selon la hauteur réelle de la barre supérieure
+      const latShift = Math.max(0.4, Math.min(2.2, (topH - sheetH) / 260));
+      const target = [46.9 - latShift * 0.45, 2.35];
+      window._userMapLockUntil = 0;
+      window._rpHardMapFreezeUntil = 0;
       isProgrammaticMove = true;
-      map.setView(shiftedCenter, z, { animate, duration: animate ? 0.5 : 0, _forceUser: true });
-      setTimeout(() => { isProgrammaticMove = false; }, animate ? 550 : 80);
+      map.setView(target, z, { animate, duration: animate ? 0.4 : 0, _forceUser: true });
+      setTimeout(() => { isProgrammaticMove = false; }, animate ? 450 : 80);
     }
 
     function centerOnItinerary() {
@@ -2801,9 +2750,7 @@
         window.L.Map.prototype[method] = function(...args) {
           const opts = args[args.length - 1];
           const force = opts && typeof opts === "object" && opts._forceUser === true;
-          if (!force && Date.now() < (window._userMapLockUntil || 0)) {
-            return this;
-          }
+          if (!force && this._initializedOnce && Date.now() < (window._userMapLockUntil || 0)) { return this; } this._initializedOnce = true;
           return orig.apply(this, args);
         };
       });
