@@ -859,6 +859,8 @@
     function clearItineraryFocus() {
       const bd = document.getElementById("bottom-drawer"); if (bd) bd.style.display = "none";
       document.querySelector(".bottom-card")?.classList.remove("visible");
+      window._userIsOnTrain = false;
+      window._wifiTrainFix = null;
       activeItinerary = null; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers(); if (typeof updateTopBarMode === "function") updateTopBarMode();
       candidateTrainIds.clear();
       routeLayerGroup.clearLayers();
@@ -1117,6 +1119,8 @@
     function closeTrainCard(e) {
       if (e) e.stopPropagation();
       followTrain = false;
+      window._userIsOnTrain = false;
+      window._wifiTrainFix = null;
       activeItinerary = null; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
       candidateTrainIds.clear();
       proposedOptions = [];
@@ -1252,6 +1256,8 @@
         if (!opt) return;
         const tr = allTrains.find(t => t.id === opt.leg1Id);
         if (!tr) return;
+        // L'utilisateur a confirmé être dans le train → activer le recalage GPS
+        window._userIsOnTrain = true;
         activeItinerary = {
           leg1Id: tr.id,
           leg2Id: null,
@@ -2290,17 +2296,25 @@
 
     
     window._wifiTrainFix = null;
+    // Flag : l'utilisateur est physiquement dans le train suivi
+    // Activé par "Je suis dans le train" ou par une réponse Wi-Fi SNCF
+    // Désactivé quand on ferme la carte ou on change de train via recherche
+    window._userIsOnTrain = false;
+
     setInterval(() => {
       if (!activeItinerary || !activeItinerary.leg1Id) {
         window._wifiTrainFix = null;
+        window._userIsOnTrain = false;
         return;
       }
       fetch("https://wifi.sncf/router/api/train/gps")
         .then(r => r.ok ? r.json() : null)
         .then(d => {
           if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
+            // Wi-Fi SNCF a répondu → on est dans un train SNCF
+            window._userIsOnTrain = true;
             window._timeOffsetSec = window._timeOffsetSec || {};
-    window._wifiTrainFix = {
+            window._wifiTrainFix = {
               lat: d.latitude,
               lon: d.longitude,
               speedKmh: typeof d.speed === "number" ? Math.round(d.speed * 3.6) : null,
@@ -2350,9 +2364,12 @@
       window._geoWatchId = navigator.geolocation.watchPosition(
         pos => {
           if (!activeItinerary || !activeItinerary.leg1Id || !pos || !pos.coords) return;
+          // GPS/Cell ne recale le train que si l'utilisateur est physiquement dedans
+          // (activé par "Je suis dans le train" ou par une réponse Wi-Fi SNCF)
+          if (!window._userIsOnTrain) return;
           // Si le Wi-Fi SNCF répond bien (< 10s), on le garde prioritaire
           if (Date.now() - window._lastWifiSuccessMs < 10000) return;
-          // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 1500 m)
+          // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 100 m)
           if (pos.coords.accuracy && pos.coords.accuracy > 100) return;
           window._wifiTrainFix = {
             lat: pos.coords.latitude,
@@ -2419,6 +2436,7 @@
         .then(r => r.ok ? r.json() : null)
         .then(d => {
           if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
+            window._userIsOnTrain = true; // Wi-Fi SNCF a répondu → on est dans le train
             window._lastWifiSuccessMs = Date.now();
             window._wifiTrainFix = {
               lat: d.latitude,
