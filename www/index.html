@@ -586,7 +586,7 @@
 
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
-    const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
+    const FRANCE_BOUNDS = [[42.2, -4.9], [51.2, 9.7]];
     const initZoom = window.innerWidth < 500 ? 5.25 : 5.75; const map = L.map("map", { zoomControl: false, minZoom: 4.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.8, 2.2], initZoom);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -1664,9 +1664,8 @@
       window._rpHardMapFreezeUntil = 0;
       isProgrammaticMove = true;
       map.fitBounds(FRANCE_BOUNDS, {
-        paddingTopLeft: [10, topH + 20],
-        paddingBottomRight: [10, sheetH + 20],
-        maxZoom: 6.5,
+        paddingTopLeft: [4, topH + 8],
+        paddingBottomRight: [4, sheetH + 8],
         animate: animate,
         duration: animate ? 0.4 : 0,
         _forceUser: true
@@ -2483,15 +2482,27 @@
         const carSpacing = tier === 3 ? (isActive ? 24 : 15) : 14;
         const cars = getTrainCarPositions(t, nowSec, 3, carSpacing);
         const anchorCar = cars[1] || cars[0];
-        let brg = (anchorCar && typeof anchorCar.brg === "number") ? anchorCar.brg : (t.bearing || 0);
-        if ((!brg || brg === 0) && Array.isArray(t.stops) && t.stops.length >= 2) {
+        // Bearing géographique depuis le segment rail (ou fallback stops)
+        let geoBrg = (anchorCar && typeof anchorCar.brg === "number") ? anchorCar.brg : (t.bearing || 0);
+        if ((!geoBrg || geoBrg === 0) && Array.isArray(t.stops) && t.stops.length >= 2) {
           const idxStop = Math.max(0, t.stops.findIndex(s => s.ts > nowSec) - 1);
           const a = t.stops[idxStop], b = t.stops[Math.min(t.stops.length - 1, idxStop + 1)];
           if (a && b && (a.lat !== b.lat || a.lng !== b.lng)) {
             const dLng = (b.lng - a.lng) * Math.PI / 180;
             const l1 = a.lat * Math.PI / 180, l2 = b.lat * Math.PI / 180;
-            brg = Math.round((Math.atan2(Math.sin(dLng)*Math.cos(l2), Math.cos(l1)*Math.sin(l2)-Math.sin(l1)*Math.cos(l2)*Math.cos(dLng))*180/Math.PI + 360) % 360);
+            geoBrg = Math.round((Math.atan2(Math.sin(dLng)*Math.cos(l2), Math.cos(l1)*Math.sin(l2)-Math.sin(l1)*Math.cos(l2)*Math.cos(dLng))*180/Math.PI + 360) % 360);
           }
+        }
+        // Convertir bearing géographique → bearing écran pour l'orientation SVG (tiers 1-2)
+        // Tier 3 fait sa propre conversion via latLngToContainerPoint dans buildTierTrainIcon
+        const _brgRad = geoBrg * Math.PI / 180;
+        const _dLat = 0.005 * Math.cos(_brgRad);
+        const _dLng = 0.005 * Math.sin(_brgRad) / Math.cos(sLat * Math.PI / 180);
+        const _pA = map.latLngToContainerPoint([sLat, sLng]);
+        const _pB = map.latLngToContainerPoint([sLat + _dLat, sLng + _dLng]);
+        let brg = geoBrg;
+        if (Math.hypot(_pB.x - _pA.x, _pB.y - _pA.y) > 0.5) {
+          brg = Math.round((Math.atan2(_pB.x - _pA.x, -(_pB.y - _pA.y)) * 180 / Math.PI + 360) % 360);
         }
         const tagText = isActive ? ((t.type || "TGV") + " " + (t.number || "") + (t.delayMin > 0 ? " +" + t.delayMin + "m" : "")) : "";
         const tagHtml = tagText ? `<div style="position:absolute;top:${tier >= 2 ? -32 : -22}px;left:28px;white-space:nowrap;background:rgba(15,23,42,0.95);border:1.5px solid ${color};color:#f8fafc;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.75);pointer-events:none;">${tagText}</div>` : "";
