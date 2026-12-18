@@ -1634,10 +1634,10 @@
       const topH = topBar ? topBar.getBoundingClientRect().bottom : 0;
       const sheetH = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none") ? sheet.getBoundingClientRect().height : 0;
       const isPortraitNarrow = sz.x < 500;
-      const z = isPortraitNarrow ? 5.45 : 5.9;
+      const z = isPortraitNarrow ? 5.85 : 6.25;
       // Décale le centre vers le nord-est/sud selon la hauteur réelle de la barre supérieure
       const latShift = Math.max(0.4, Math.min(2.2, (topH - sheetH) / 260));
-      const target = [46.9 - latShift * 0.45, 2.35];
+      const target = [47.2 - latShift * 0.35, 2.25];
       window._userMapLockUntil = 0;
       window._rpHardMapFreezeUntil = 0;
       isProgrammaticMove = true;
@@ -2138,40 +2138,8 @@
     function renderSameLineTrains(trains) {
       if (typeof sameLineLayer === "undefined" || !sameLineLayer) return;
       sameLineLayer.clearLayers();
-      // Pas de pastilles rondes parasites en vue FR ni pendant le suivi d'un itinéraire
-      if (typeof activeItinerary !== "undefined" && activeItinerary) return;
-      const zSame = typeof map !== "undefined" && map && typeof map.getZoom === "function" ? map.getZoom() : 6;
-      const tierSame = typeof getZoomTier === "function" ? getZoomTier(zSame) : (zSame <= 6.5 ? 0 : (zSame < 10 ? 1 : (zSame < 12 ? 2 : 3)));
-      if (tierSame === 0) return;
-      if (!Array.isArray(trains) || !trains.length) return;
-      const nowMs = Date.now();
-
-      trains.forEach(t => {
-        if (!t || !t.id) return;
-        const pos = typeof getInterpolatedTrainPos === "function" ? getInterpolatedTrainPos(t, nowMs) : (t.lat && t.lng ? [t.lat, t.lng] : null);
-        if (!pos || !isFinite(pos[0]) || !isFinite(pos[1])) return;
-
-        const angle = typeof t.bearing === "number" && isFinite(t.bearing) ? t.bearing : 0;
-        const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#38bdf8";
-        const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
-        const w = tierSame === 1 ? 8 : (tierSame === 2 ? 9 : 11);
-        const hLen = tierSame === 1 ? 20 : (tierSame === 2 ? 26 : 32);
-        const noseH = tierSame === 1 ? 5 : 7;
-        const box = hLen + 14;
-        const bodySvg = isTGV
-          ? `<path d="M${w/2},1 C${w-0.8},4 ${w-0.8},9 ${w-0.8},14 L${w-0.8},${hLen-1} L0.8,${hLen-1} L0.8,14 C0.8,9 0.8,4 ${w/2},1 Z" fill="#0f172a" stroke="${color}" stroke-width="1.6"/><polygon points="${w/2},1.5 ${w-2},${noseH} 2,${noseH}" fill="#f8fafc" opacity="0.95"/>`
-          : `<rect x="0.8" y="0.8" width="${w-1.6}" height="${hLen-1.6}" rx="${(w-1.6)/2}" fill="#0f172a" stroke="${color}" stroke-width="1.6"/><rect x="2" y="2" width="${Math.max(2, w-4)}" height="${noseH}" rx="1.5" fill="#f8fafc" opacity="0.92"/>`;
-        const icon = L.divIcon({
-          className: "same-line-train",
-          iconSize: [box, box],
-          iconAnchor: [box / 2, box / 2],
-          html: `<div style="width:${box}px;height:${box}px;opacity:${tierSame === 1 ? 0.82 : 0.92};pointer-events:auto;"><svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible"><g transform="translate(${box/2},${box/2}) rotate(${angle}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`
-        });
-        const labelDelay = (t.delayMin || 0) > 0 ? "+" + t.delayMin + " min" : "à l'heure";
-        L.marker([pos[0], pos[1]], { icon, zIndexOffset: 420 })
-          .bindTooltip(`${t.type || "TGV"} ${t.number || t.id} ${labelDelay}`, { direction: "top", offset: [0, -6] })
-          .addTo(sameLineLayer);
-      });
+      // Évite les capsules bleues en doublon sur les voies en FR, RÉG et AGG
+      return;
     }
     function smoothRouteCoords(coords, iterations) {
       if (!Array.isArray(coords) || coords.length < 3) return coords;
