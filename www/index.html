@@ -587,7 +587,7 @@
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
     const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
-    const map = L.map("map", { zoomControl: false, minZoom: 5.5, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.6, 2.2], 6);
+    const map = L.map("map", { zoomControl: false, minZoom: 4.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.6, 2.2], 5.5);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
@@ -864,7 +864,7 @@
       document.getElementById('dropdown-panel').classList.remove('open');
       const sh = document.getElementById('sheet'); if (sh) { sh.classList.add('visible'); sh.style.display = 'flex'; }
       renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
-      if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6);
+      if (Date.now() > (window._userMapLockUntil || 0)) fitFranceFullMap(true);
     }
 
     const markers = {};
@@ -1111,7 +1111,7 @@
       if (panel) panel.classList.remove("open");
       if (typeof updateTopBarMode === "function") updateTopBarMode();
       renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
-      if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6, { animate: true, duration: 0.8 });
+      if (Date.now() > (window._userMapLockUntil || 0)) fitFranceFullMap(true);
     }
 
     function updateTopBarMode() {
@@ -1621,6 +1621,28 @@
         followTrain = false;
         centerOnItinerary();
       }
+    }
+
+    
+    function fitFranceFullMap(animate = false) {
+      if (typeof map === "undefined" || !map || typeof FRANCE_BOUNDS === "undefined") return;
+      const topBar = document.querySelector(".top-bar");
+      const sheet = document.getElementById("sheet");
+      const sz = map.getSize ? map.getSize() : { x: window.innerWidth, y: window.innerHeight };
+      const topPad = topBar ? Math.min(Math.round(topBar.getBoundingClientRect().bottom + 14), Math.round(sz.y * 0.55)) : 120;
+      const bottomPad = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none")
+        ? Math.min(Math.round(sheet.getBoundingClientRect().height + 16), Math.round(sz.y * 0.45))
+        : 36;
+      const opts = {
+        paddingTopLeft: [18, topPad],
+        paddingBottomRight: [64, bottomPad],
+        maxZoom: 6.2,
+        animate,
+        _forceUser: true
+      };
+      isProgrammaticMove = true;
+      map.fitBounds(FRANCE_BOUNDS, opts);
+      setTimeout(() => { isProgrammaticMove = false; }, animate ? 650 : 120);
     }
 
     function centerOnItinerary() {
@@ -2468,7 +2490,9 @@
     function forceReloadCatalog() {
       localStorage.removeItem("railpulse_catalog_day");
       localStorage.removeItem("railpulse_catalog_json");
-      syncCatalogFromWorker().then(() => { refreshData(); closeSettings(); });
+      syncCatalogFromWorker().then(() => { requestAnimationFrame(() => { if (!activeItinerary) fitFranceFullMap(false); });
+    setTimeout(() => { if (!activeItinerary) fitFranceFullMap(false); }, 600);
+    refreshData(); closeSettings(); });
     }
     function saveSettings() {
       const notify = document.getElementById("notify-changes").checked;
@@ -2630,7 +2654,7 @@
     window.setZoomTier = function(tierIdx, e) {
       if (e) { e.stopPropagation(); e.preventDefault(); }
       if (typeof map === "undefined" || !map) return;
-      const spec = window.ZOOM_TIERS[tierIdx] || window.ZOOM_TIERS[0];
+      const spec = window.ZOOM_TIERS[tierIdx] || window.ZOOM_TIERS[0]; if (tierIdx === 0 && !activeItinerary) { fitFranceFullMap(true); window._lastTrainTier = 0; window.syncZoomTierButtons(); if (Array.isArray(allTrains) && allTrains.length) renderTrains(allTrains); return; }
       window._userMapLockUntil = 0;
       window._rpHardMapFreezeUntil = 0;
       map.setView(map.getCenter(), spec.z, { animate: true, _forceUser: true });
