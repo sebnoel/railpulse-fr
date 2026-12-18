@@ -1652,14 +1652,44 @@
       train.stops.forEach((st, idx) => {
         const isTr = transferName && isSameStation(st.name, transferName);
         const isEnd = idx === 0 || idx === train.stops.length - 1;
-        L.circleMarker([st.lat, st.lng], {
+        (() => { const m = L.circleMarker([st.lat, st.lng], {
           pane: "hiPane", radius: isTr ? 8 : (isEnd ? 6 : 4),
           color: "#fff", weight: 2, fillColor: isTr ? "#a855f7" : color, fillOpacity: 1
-        }).addTo(routeLayerGroup);
+        }); m._isItineraryStop = true; return m; })().addTo(routeLayerGroup);
       });
     }
 
     
+    
+    function syncStationsToActiveItinerary() {
+      const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to || (Array.isArray(activeItinerary.stops) && activeItinerary.stops.length)));
+      const routeStopNames = new Set(
+        (activeItinerary && Array.isArray(activeItinerary.stops) ? activeItinerary.stops : [])
+          .map(s => String((s && (s.name || s.label || s)) || "").trim().toLowerCase())
+          .filter(Boolean)
+      );
+      if (typeof routeLayerGroup !== "undefined" && routeLayerGroup && typeof routeLayerGroup.eachLayer === "function") {
+        routeLayerGroup.eachLayer(layer => {
+          if (!layer || typeof L === "undefined" || !(layer instanceof L.CircleMarker)) return;
+          const tip = (typeof layer.getTooltip === "function" && layer.getTooltip()) ? String(layer.getTooltip().getContent() || "").trim().toLowerCase() : "";
+          const isRouteStation = hasRoute && (layer._isItineraryStop === true || (routeStopNames.size > 0 && tip && [...routeStopNames].some(n => tip.includes(n))));
+          const show = hasRoute && (routeStopNames.size === 0 ? layer._isItineraryStop !== false : isRouteStation);
+          const el = layer.getElement ? layer.getElement() : null;
+          if (el) el.style.display = show ? "" : "none";
+          if (typeof layer.setStyle === "function") {
+            layer.setStyle({ opacity: show ? 0.95 : 0, fillOpacity: show ? 0.9 : 0 });
+          }
+        });
+      }
+      if (typeof stationsLayer !== "undefined" && stationsLayer && typeof map !== "undefined" && map) {
+        if (hasRoute) {
+          if (!map.hasLayer(stationsLayer)) stationsLayer.addTo(map);
+        } else if (map.hasLayer(stationsLayer)) {
+          map.removeLayer(stationsLayer);
+        }
+      }
+    }
+
     function clearRouteCircleMarkers() {
       if (typeof routeLayerGroup === "undefined" || !routeLayerGroup || typeof routeLayerGroup.eachLayer !== "function") return;
       const toRemove = [];
@@ -1672,6 +1702,7 @@
     }
 
     function analyzeActiveItinerary(trains) {
+      if (typeof syncStationsToActiveItinerary === "function") syncStationsToActiveItinerary();
       if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
       if (!activeItinerary) {
         routeLayerGroup.clearLayers();
