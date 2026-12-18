@@ -2151,13 +2151,27 @@
       const nowSec = Math.floor(Date.now() / 1000);
       const nowMs = Date.now();
 
-      const minDistToCorridorKm = (lat, lng) => {
-        if (!refStops.length) return 0;
+      // Échantillonne le tracé de référence (arrêts + segments ferroviaires)
+      const trackPts = [];
+      for (let i = 0; i < refStops.length; i++) {
+        const s = refStops[i];
+        if (s && isFinite(s.lat) && isFinite(s.lng)) trackPts.push([s.lat, s.lng]);
+        if (i < refStops.length - 1) {
+          const a = refStops[i], b = refStops[i + 1];
+          if (a && b && isFinite(a.lat) && isFinite(a.lng) && isFinite(b.lat) && isFinite(b.lng)) {
+            const seg = typeof computeRailSegment === "function" ? computeRailSegment(a.lat, a.lng, b.lat, b.lng) : [[a.lat, a.lng], [b.lat, b.lng]];
+            const step = Math.max(1, Math.floor(seg.length / 25));
+            for (let k = 0; k < seg.length; k += step) trackPts.push(seg[k]);
+          }
+        }
+      }
+
+      const distToTrackKm = (lat, lng) => {
+        if (!trackPts.length) return 0;
         let best = Infinity;
-        for (let i = 0; i < refStops.length; i++) {
-          const s = refStops[i];
-          if (!s || !isFinite(s.lat) || !isFinite(s.lng)) continue;
-          const d = distKm(lat, lng, s.lat, s.lng);
+        for (let i = 0; i < trackPts.length; i++) {
+          const p = trackPts[i];
+          const d = distKm(lat, lng, p[0], p[1]);
           if (d < best) best = d;
         }
         return best;
@@ -2172,13 +2186,13 @@
           : (typeof getInterpolatedTrainPos === "function" ? getInterpolatedTrainPos(t, nowMs) : (t.lat && t.lng ? [t.lat, t.lng, t.bearing || 0] : null));
         if (!rawPos || !isFinite(rawPos[0]) || !isFinite(rawPos[1])) return;
 
-        const dCorr = minDistToCorridorKm(rawPos[0], rawPos[1]);
-        if (!sharesStop && dCorr > 45) return;
-
         const snapped = typeof snapToRail === "function" ? snapToRail(rawPos[1], rawPos[0]) : [rawPos[0], rawPos[1]];
         const lat = (snapped && isFinite(snapped[0])) ? snapped[0] : rawPos[0];
         const lng = (snapped && isFinite(snapped[1])) ? snapped[1] : rawPos[1];
-        if (!sharesStop && minDistToCorridorKm(lat, lng) > 45) return;
+
+        const dTrack = distToTrackKm(lat, lng);
+        const maxKm = sharesStop ? 14 : 8;
+        if (dTrack > maxKm) return;
 
         const angle = typeof rawPos[2] === "number" && isFinite(rawPos[2]) ? rawPos[2] : (t.bearing || 0);
         const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#38bdf8";
