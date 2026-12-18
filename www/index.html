@@ -587,7 +587,7 @@
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
     const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
-    const initZoom = window.innerWidth < 500 ? 5.1 : 5.6; const map = L.map("map", { zoomControl: false, minZoom: 4.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.2, 2.2], initZoom);
+    const initZoom = window.innerWidth < 500 ? 5.5 : 5.9; const map = L.map("map", { zoomControl: false, minZoom: 4.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.8, 2.2], initZoom);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
@@ -2622,7 +2622,7 @@
     }, 1000);
   
     window.ZOOM_TIERS = [
-      { tier: 0, z: (window.innerWidth < 500 ? 5.1 : 5.6), label: "FR" },
+      { tier: 0, z: (window.innerWidth < 500 ? 5.5 : 5.9), label: "FR" },
       { tier: 1, z: 8.5, label: "RÉG" },
       { tier: 2, z: 11,  label: "AGG" },
       { tier: 3, z: 14,  label: "GARE" }
