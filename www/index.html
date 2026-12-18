@@ -784,6 +784,12 @@
           checkPinnedStatusChange(allTrains);
           renderTrains(allTrains);
           window.rfnLayer = L.geoJSON(data, {
+            pointToLayer: function(feature, latlng) {
+              const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
+              const m = L.circleMarker(latlng, { radius: 4, color: "#fff", weight: 1.5, fillColor: "#38bdf8", fillOpacity: hasRoute ? 0.9 : 0, opacity: hasRoute ? 0.9 : 0 });
+              m._isRfnPoint = true;
+              return m;
+            },
             style: function(feature) {
               const type = (feature.properties && feature.properties.type_ligne) || '';
               const isLGV = type.toLowerCase().includes('grande vitesse');
@@ -1661,6 +1667,17 @@
 
     
     
+    
+    function syncRfnPointsToItinerary() {
+      if (typeof window.rfnLayer === "undefined" || !window.rfnLayer || typeof window.rfnLayer.eachLayer !== "function") return;
+      const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
+      window.rfnLayer.eachLayer(layer => {
+        if (layer && layer._isRfnPoint && typeof layer.setStyle === "function") {
+          layer.setStyle({ opacity: hasRoute ? 0.9 : 0, fillOpacity: hasRoute ? 0.9 : 0 });
+        }
+      });
+    }
+
     function syncStationsToActiveItinerary() {
       const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to || (Array.isArray(activeItinerary.stops) && activeItinerary.stops.length)));
       const routeStopNames = new Set(
@@ -1702,7 +1719,7 @@
     }
 
     function analyzeActiveItinerary(trains) {
-      if (typeof syncStationsToActiveItinerary === "function") syncStationsToActiveItinerary();
+      if (typeof syncStationsToActiveItinerary === "function") syncStationsToActiveItinerary(); if (typeof syncRfnPointsToItinerary === "function") syncRfnPointsToItinerary();
       if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
       if (!activeItinerary) {
         routeLayerGroup.clearLayers();
