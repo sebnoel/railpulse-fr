@@ -2150,7 +2150,18 @@
       const refNames = new Set(refStops.map(s => normStation(s.name)).filter(Boolean));
       const nowSec = Math.floor(Date.now() / 1000);
       const nowMs = Date.now();
-      const pRef = tRef && typeof getTrainRailPosition === "function" ? getTrainRailPosition(tRef, nowSec) : (tRef ? [tRef.lat, tRef.lng] : null);
+
+      const minDistToCorridorKm = (lat, lng) => {
+        if (!refStops.length) return 0;
+        let best = Infinity;
+        for (let i = 0; i < refStops.length; i++) {
+          const s = refStops[i];
+          if (!s || !isFinite(s.lat) || !isFinite(s.lng)) continue;
+          const d = distKm(lat, lng, s.lat, s.lng);
+          if (d < best) best = d;
+        }
+        return best;
+      };
 
       trains.forEach(t => {
         if (!t || !t.id || activeIds.has(t.id) || !t.isRunning) return;
@@ -2161,14 +2172,13 @@
           : (typeof getInterpolatedTrainPos === "function" ? getInterpolatedTrainPos(t, nowMs) : (t.lat && t.lng ? [t.lat, t.lng, t.bearing || 0] : null));
         if (!rawPos || !isFinite(rawPos[0]) || !isFinite(rawPos[1])) return;
 
-        // Ne garder que les trains partageant une gare avec l'itinéraire ou très proches (< 10 km)
-        if (!sharesStop) {
-          if (!pRef || distKm(rawPos[0], rawPos[1], pRef[0], pRef[1]) > 10) return;
-        }
+        const dCorr = minDistToCorridorKm(rawPos[0], rawPos[1]);
+        if (!sharesStop && dCorr > 45) return;
 
         const snapped = typeof snapToRail === "function" ? snapToRail(rawPos[1], rawPos[0]) : [rawPos[0], rawPos[1]];
-        const lat = snapped[0], lng = snapped[1];
-        if (pRef && distKm(lat, lng, pRef[0], pRef[1]) > 25) return;
+        const lat = (snapped && isFinite(snapped[0])) ? snapped[0] : rawPos[0];
+        const lng = (snapped && isFinite(snapped[1])) ? snapped[1] : rawPos[1];
+        if (!sharesStop && minDistToCorridorKm(lat, lng) > 45) return;
 
         const angle = typeof rawPos[2] === "number" && isFinite(rawPos[2]) ? rawPos[2] : (t.bearing || 0);
         const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#38bdf8";
