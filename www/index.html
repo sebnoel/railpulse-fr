@@ -586,7 +586,8 @@
 
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
-    const FRANCE_BOUNDS = [[42.9, -4.8], [51.2, 8.4]];
+    // Bounds métropole serrés : Brest(-4.49) → Strasbourg(7.75), Perpignan(42.7) → Dunkerque(51.05)
+    const FRANCE_BOUNDS = [[42.5, -4.6], [51.1, 7.9]];
     const initZoom = window.innerWidth < 500 ? 5.25 : 5.75; const map = L.map("map", { zoomControl: false, minZoom: 4.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.8, 2.2], initZoom);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -1664,8 +1665,8 @@
       window._rpHardMapFreezeUntil = 0;
       isProgrammaticMove = true;
       map.fitBounds(FRANCE_BOUNDS, {
-        paddingTopLeft: [4, topH + 8],
-        paddingBottomRight: [4, sheetH + 8],
+        paddingTopLeft: [0, topH],
+        paddingBottomRight: [0, sheetH],
         animate: animate,
         duration: animate ? 0.4 : 0,
         _forceUser: true
