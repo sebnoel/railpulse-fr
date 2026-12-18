@@ -1664,9 +1664,11 @@
       window._userMapLockUntil = 0;
       window._rpHardMapFreezeUntil = 0;
       isProgrammaticMove = true;
+      // Laisser la carte remplir l'écran entier, la top-bar est transparente/overlay
+      // On ne réserve qu'un petit espace pour ne pas couper le centre de la France
       map.fitBounds(FRANCE_BOUNDS, {
-        paddingTopLeft: [0, topH],
-        paddingBottomRight: [0, sheetH],
+        paddingTopLeft: [0, Math.round(topH * 0.3)],
+        paddingBottomRight: [0, Math.round(sheetH * 0.3)],
         animate: animate,
         duration: animate ? 0.4 : 0,
         _forceUser: true
