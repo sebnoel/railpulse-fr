@@ -587,7 +587,7 @@
   <script>
     const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
     const FRANCE_BOUNDS = [[41.0, -5.5], [51.5, 9.8]];
-    const initZoom = window.innerWidth < 500 ? 5.5 : 5.9; const map = L.map("map", { zoomControl: false, minZoom: 4.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.8, 2.2], initZoom);
+    const initZoom = window.innerWidth < 500 ? 5.25 : 5.75; const map = L.map("map", { zoomControl: false, minZoom: 4.8, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.8, 2.2], initZoom);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
@@ -1621,6 +1621,29 @@
         followTrain = false;
         centerOnItinerary();
       }
+    }
+
+    
+    function centerFranceInVisibleZone(animate = false) {
+      if (typeof map === "undefined" || !map) return;
+      const FRANCE_CENTER = [47.0, 2.35]; // secteur Bourges / centre-nord France
+      const z = window.innerWidth < 500 ? 5.25 : 5.75;
+      const topBar = document.querySelector(".top-bar");
+      const sheet = document.getElementById("sheet");
+      const sz = map.getSize ? map.getSize() : { x: window.innerWidth, y: window.innerHeight };
+      const topH = topBar ? Math.min(topBar.getBoundingClientRect().bottom, sz.y * 0.55) : 120;
+      const bottomH = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none")
+        ? Math.min(sheet.getBoundingClientRect().height, sz.y * 0.45)
+        : 28;
+      const visibleCenterY = (topH + (sz.y - bottomH)) * 0.5;
+      const offsetY = (sz.y * 0.5) - visibleCenterY;
+
+      const targetPt = map.project(FRANCE_CENTER, z).add([0, offsetY]);
+      const shiftedCenter = map.unproject(targetPt, z);
+
+      isProgrammaticMove = true;
+      map.setView(shiftedCenter, z, { animate, duration: animate ? 0.5 : 0, _forceUser: true });
+      setTimeout(() => { isProgrammaticMove = false; }, animate ? 550 : 80);
     }
 
     function centerOnItinerary() {
