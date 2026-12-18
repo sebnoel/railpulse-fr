@@ -1624,7 +1624,57 @@
     }
 
     
-    function centerFranceInVisibleZone(animate = false) {
+    
+    function fitFranceByCardinals(animate = false) {
+      if (typeof map === "undefined" || !map || typeof L === "undefined") return;
+      const cardinals = [
+        [51.034, 2.377],  // Dunkerque (Nord)
+        [48.390, -4.486], // Brest (Ouest)
+        [48.573, 7.752],  // Strasbourg (Est)
+        [42.688, 2.895]   // Perpignan (Sud)
+      ];
+      const bounds = L.latLngBounds(cardinals);
+      const topBar = document.querySelector(".top-bar");
+      const sheet = document.getElementById("sheet");
+      const zoomWrap = document.getElementById("zoom-slider-wrap");
+      const sz = map.getSize ? map.getSize() : { x: window.innerWidth, y: window.innerHeight };
+
+      const topSafe = topBar ? Math.min(Math.round(topBar.getBoundingClientRect().bottom + 10), Math.round(sz.y * 0.55)) : 120;
+      const bottomSafe = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none")
+        ? Math.max(24, Math.round(sheet.getBoundingClientRect().height + 14))
+        : 28;
+      const rightSafe = zoomWrap ? Math.max(18, Math.round(zoomWrap.getBoundingClientRect().width + 20)) : 56;
+      const leftSafe = 16;
+
+      const availW = Math.max(140, sz.x - leftSafe - rightSafe);
+      const availH = Math.max(160, sz.y - topSafe - bottomSafe);
+
+      // Zoom exact (avec demi-paliers si supporté) qui fait tenir les 4 villes dans (availW x availH)
+      const nw = bounds.getNorthWest();
+      const se = bounds.getSouthEast();
+      let bestZ = map.getMinZoom ? map.getMinZoom() : 4.8;
+      const snap = map.options && map.options.zoomSnap ? map.options.zoomSnap : 0.25;
+      for (let z = 4.8; z <= 7.0; z += snap) {
+        const pNW = map.project(nw, z);
+        const pSE = map.project(se, z);
+        if (Math.abs(pSE.x - pNW.x) <= availW && Math.abs(pSE.y - pNW.y) <= availH) {
+          bestZ = Number(z.toFixed(2));
+        }
+      }
+
+      const pCenterBounds = map.project(bounds.getCenter(), bestZ);
+      const targetScreenX = leftSafe + availW * 0.5;
+      const targetScreenY = topSafe + availH * 0.5;
+      const offsetX = (sz.x * 0.5) - targetScreenX;
+      const offsetY = (sz.y * 0.5) - targetScreenY;
+      const shiftedCenter = map.unproject(pCenterBounds.add([offsetX, offsetY]), bestZ);
+
+      isProgrammaticMove = true;
+      map.setView(shiftedCenter, bestZ, { animate, duration: animate ? 0.45 : 0, _forceUser: true });
+      setTimeout(() => { isProgrammaticMove = false; }, animate ? 500 : 80);
+    }
+
+    function fitFranceByCardinals(animate = false) {
       if (typeof map === "undefined" || !map) return;
       const FRANCE_CENTER = [47.0, 2.35]; // secteur Bourges / centre-nord France
       const z = window.innerWidth < 500 ? 5.25 : 5.75;
@@ -2645,7 +2695,7 @@
     }, 1000);
   
     window.ZOOM_TIERS = [
-      { tier: 0, z: (window.innerWidth < 500 ? 5.5 : 5.9), label: "FR" },
+      { tier: 0, z: 5.5, label: "FR" },
       { tier: 1, z: 8.5, label: "RÉG" },
       { tier: 2, z: 11,  label: "AGG" },
       { tier: 3, z: 14,  label: "GARE" }
