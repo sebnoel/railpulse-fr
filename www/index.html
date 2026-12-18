@@ -599,6 +599,8 @@
     const routePathCache = new Map();
     map.createPane("highlightPane"); map.getPane("highlightPane").style.zIndex = 450;
     map.createPane("hiPane"); map.getPane("hiPane").style.zIndex = 450;
+    // Renderer Canvas dédié aux polylines de trajet (beaucoup plus rapide que SVG pour des milliers de points)
+    const routeCanvasRenderer = L.canvas({ padding: 2.5, pane: "hiPane" });
     const routeLayerGroup = L.layerGroup().addTo(map);
     const sameLineLayer = L.layerGroup().addTo(map);
 
@@ -898,8 +900,28 @@
     function displayStationName(n) { return (n && n.toLowerCase().includes('vaugirard')) ? 'Paris-Montparnasse' : (n || ''); }
     function getTrainRailPosition(t, nowSec) {
       if (t && window._trainPausedPos && t.id === window._trainPausedPos.id) return window._trainPausedPos.pos;
-      if (t && activeItinerary && t.id === activeItinerary.leg1Id && (false && window._wifiTrainFix)) {
-        return [window._wifiTrainFix.lat, window._wifiTrainFix.lon];
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000) {
+        // Utiliser le fix GPS/Wi-Fi seulement si précision acceptable
+        // Wi-Fi SNCF (~15m) : toujours fiable
+        // GPS (< 100m) : fiable
+        // Cell/5G (100-500m) : accepté mais snappé sur le rail pour compenser l'imprécision
+        const fixAcc = window._wifiTrainFix.accuracy || 999;
+        if (fixAcc <= 500) {
+          const pFix = snapToRail(window._wifiTrainFix.lon, window._wifiTrainFix.lat);
+          // Calculer le bearing depuis le segment courant pour garder la bonne orientation
+          let fixBrg = 0;
+          if (t.stops && t.stops.length >= 2) {
+            let nIdx = t.stops.findIndex(s => s.ts > nowSec);
+            if (nIdx === -1) nIdx = t.stops.length - 1;
+            const stA = t.stops[Math.max(0, nIdx - 1)], stB = t.stops[nIdx];
+            if (stA && stB && (stA.lat !== stB.lat || stA.lng !== stB.lng)) {
+              const dLng = (stB.lng - stA.lng) * Math.PI / 180;
+              const la1 = stA.lat * Math.PI / 180, la2 = stB.lat * Math.PI / 180;
+              fixBrg = (Math.atan2(Math.sin(dLng)*Math.cos(la2), Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dLng))*180/Math.PI + 360) % 360;
+            }
+          }
+          return [pFix[0], pFix[1], Math.round(fixBrg)];
+        }
       }
       if (!t || !t.stops || t.stops.length < 2) return [t.lat, t.lng, 0];
       if (!t.isRunning) {
@@ -991,7 +1013,7 @@
             deviceToken: token,
             trainId,
             trainNumber,
-            isSandbox: true
+            isSandbox: false
           })
         });
       } catch (e) {}
@@ -1630,18 +1652,19 @@
       if (typeof map === "undefined" || !map || typeof L === "undefined") return;
       const topBar = document.querySelector(".top-bar");
       const sheet = document.getElementById("sheet");
-      const sz = map.getSize ? map.getSize() : { x: window.innerWidth, y: window.innerHeight };
-      const topH = topBar ? topBar.getBoundingClientRect().bottom : 0;
+      const topH = topBar ? topBar.getBoundingClientRect().bottom : 80;
       const sheetH = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none") ? sheet.getBoundingClientRect().height : 0;
-      const isPortraitNarrow = sz.x < 500;
-      const z = isPortraitNarrow ? 5.85 : 6.25;
-      // Décale le centre vers le nord-est/sud selon la hauteur réelle de la barre supérieure
-      const latShift = Math.max(0.4, Math.min(2.2, (topH - sheetH) / 260));
-      const target = [47.2 - latShift * 0.35, 2.25];
       window._userMapLockUntil = 0;
       window._rpHardMapFreezeUntil = 0;
       isProgrammaticMove = true;
-      map.setView(target, z, { animate, duration: animate ? 0.4 : 0, _forceUser: true });
+      map.fitBounds(FRANCE_BOUNDS, {
+        paddingTopLeft: [10, topH + 20],
+        paddingBottomRight: [10, sheetH + 20],
+        maxZoom: 6.5,
+        animate: animate,
+        duration: animate ? 0.4 : 0,
+        _forceUser: true
+      });
       setTimeout(() => { isProgrammaticMove = false; }, animate ? 450 : 80);
     }
 
@@ -1671,11 +1694,21 @@
       if (!train || !Array.isArray(train.stops) || train.stops.length < 2) return;
       if (!map.getPane("hiPane")) { map.createPane("hiPane"); map.getPane("hiPane").style.zIndex = 650; }
 
+      // Fusionner tous les segments en deux polylines (passed / active) pour un seul draw call Canvas
+      const passedCoords = [];
+      const activeCoords = [];
       for (let i = 0; i < train.stops.length - 1; i++) {
         const a = train.stops[i], b = train.stops[i + 1];
         const seg = computeRailSegment(a.lat, a.lng, b.lat, b.lng);
         const passed = a.passed && b.passed;
-        L.polyline(seg, { pane: "hiPane", color: passed ? "#94a3b8" : color, weight: passed ? 4 : 6, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(routeLayerGroup);
+        const target = passed ? passedCoords : activeCoords;
+        seg.forEach(pt => target.push(pt));
+      }
+      if (passedCoords.length > 1) {
+        L.polyline(passedCoords, { renderer: routeCanvasRenderer, pane: "hiPane", color: "#94a3b8", weight: 4, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(routeLayerGroup);
+      }
+      if (activeCoords.length > 1) {
+        L.polyline(activeCoords, { renderer: routeCanvasRenderer, pane: "hiPane", color: color, weight: 6, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(routeLayerGroup);
       }
       train.stops.forEach((st, idx) => {
         const isTr = transferName && isSameStation(st.name, transferName);
@@ -1798,7 +1831,7 @@
         if (inEl) {
           if (nextStopObj && nextStopObj.ts) {
             const diffSec = nextStopObj.ts - nowSecUI;
-            const wifiOk = (false && window._wifiTrainFix);
+            const wifiOk = (window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000 && (window._wifiTrainFix.accuracy || 999) <= 500);
             const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
 
             const _arrRad = (window._wifiTrainFix && window._wifiTrainFix.source === "cell") ? 1.5 : 0.8;
@@ -1872,7 +1905,7 @@
 
     
     function getExactCarsOnPolyline(t, nowSec, carCount = 3, carPx = 24) {
-      if (t && activeItinerary && t.id === activeItinerary.leg1Id && (false && window._wifiTrainFix)) {
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000 && (window._wifiTrainFix.accuracy || 999) <= 500) {
         const pFix = snapToRail(window._wifiTrainFix.lon, window._wifiTrainFix.lat);
         let fixBrg = null;
         // 1. Calculer le cap à partir du segment actif stA -> stB autour de pFix
@@ -2181,20 +2214,30 @@
         if (!t || !t.id || activeIds.has(t.id) || !t.isRunning) return;
         const stops = Array.isArray(t.stops) ? t.stops : [];
         const sharesStop = stops.some(s => refNames.has(normStation(s.name)));
-        const rawPos = typeof getTrainRailPosition === "function"
-          ? getTrainRailPosition(t, nowSec)
-          : (typeof getInterpolatedTrainPos === "function" ? getInterpolatedTrainPos(t, nowMs) : (t.lat && t.lng ? [t.lat, t.lng, t.bearing || 0] : null));
+        // Utiliser getTrainRailPosition qui interpole déjà sur le bon segment rail
+        // (pas de snapToRail aveugle qui pourrait snapper sur une voie parallèle)
+        const rawPos = getTrainRailPosition(t, nowSec);
         if (!rawPos || !isFinite(rawPos[0]) || !isFinite(rawPos[1])) return;
 
-        const snapped = typeof snapToRail === "function" ? snapToRail(rawPos[1], rawPos[0]) : [rawPos[0], rawPos[1]];
-        const lat = (snapped && isFinite(snapped[0])) ? snapped[0] : rawPos[0];
-        const lng = (snapped && isFinite(snapped[1])) ? snapped[1] : rawPos[1];
+        const lat = rawPos[0];
+        const lng = rawPos[1];
 
         const dTrack = distToTrackKm(lat, lng);
         const maxKm = sharesStop ? 14 : 8;
         if (dTrack > maxKm) return;
 
-        const angle = typeof rawPos[2] === "number" && isFinite(rawPos[2]) ? rawPos[2] : (t.bearing || 0);
+        // Calculer le bearing ÉCRAN (pas géographique) pour l'orientation SVG
+        let angle = typeof rawPos[2] === "number" && isFinite(rawPos[2]) ? rawPos[2] : (t.bearing || 0);
+        let nextIdx = stops.findIndex(s => s.ts > nowSec);
+        if (nextIdx === -1) nextIdx = stops.length - 1;
+        if (nextIdx > 0) {
+          const stB = stops[nextIdx];
+          const pA = map.latLngToContainerPoint([lat, lng]);
+          const pB = map.latLngToContainerPoint([stB.lat, stB.lng]);
+          if (Math.hypot(pB.x - pA.x, pB.y - pA.y) > 1) {
+            angle = (Math.atan2(pB.x - pA.x, -(pB.y - pA.y)) * 180 / Math.PI + 360) % 360;
+          }
+        }
         const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#38bdf8";
         const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
         const w = tierSame === 1 ? 8 : (tierSame === 2 ? 9 : 11);
@@ -2530,10 +2573,6 @@
     function closeSettings() {
       document.getElementById("settings-modal").classList.remove("open");
     }
-    function forceReloadCatalog() {
-      localStorage.removeItem("railpulse_catalog_day");
-      localStorage.removeItem("railpulse_catalog_json");
-      syncCatalogFromWorker().then(() => { 
     function applyInitialFranceViewOnce() {
       if (window._rpInitialFitDone || activeItinerary) return;
       if (typeof map !== "undefined" && map && typeof map.invalidateSize === "function") {
@@ -2545,10 +2584,12 @@
       }
     }
 
-    requestAnimationFrame(applyInitialFranceViewOnce);
-    setTimeout(applyInitialFranceViewOnce, 350);
-    setTimeout(applyInitialFranceViewOnce, 1200);
-    refreshData(); closeSettings(); });
+    function forceReloadCatalog() {
+      localStorage.removeItem("railpulse_catalog_day");
+      localStorage.removeItem("railpulse_catalog_json");
+      syncCatalogFromWorker().then(() => {
+        refreshData(); closeSettings();
+      });
     }
     function saveSettings() {
       const notify = document.getElementById("notify-changes").checked;
@@ -2577,7 +2618,7 @@
         const res = await fetch(workerUrl + "?push=test", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ deviceToken: token, isSandbox: true })
+          body: JSON.stringify({ deviceToken: token, isSandbox: false })
         });
         const data = await res.json();
         if (res.ok && data.status === "ok") {
@@ -2655,6 +2696,12 @@
 
     refreshData();
     startSmoothTrainLoop();
+
+    // Centrage initial de la France (avec plusieurs tentatives pour laisser le DOM se stabiliser)
+    requestAnimationFrame(applyInitialFranceViewOnce);
+    setTimeout(applyInitialFranceViewOnce, 350);
+    setTimeout(applyInitialFranceViewOnce, 1200);
+
     setInterval(refreshData, 20000);
     setInterval(() => {
       if (!activeItinerary || !allTrains.length || isProgrammaticMove) return;

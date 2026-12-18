@@ -2,6 +2,9 @@
   "appId": "com.sebnoel.railpulsefr",
   "appName": "RailPulse FR",
   "webDir": "www",
+  "server": {
+    "allowNavigation": ["wifi.sncf", "*.sncf"]
+  },
   "plugins": {
     "PushNotifications": {
       "presentationOptions": [
