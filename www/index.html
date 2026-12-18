@@ -782,7 +782,7 @@
           railGraph = buildRailGraph(rfnLines);
           if (allTrains.length > 0) restorePinnedTripOnLoad();
           checkPinnedStatusChange(allTrains);
-          renderTrains(allTrains);
+          renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
           window.rfnLayer = L.geoJSON(data, {
             pointToLayer: function(feature, latlng) {
               const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
@@ -863,7 +863,7 @@
       if (typeof sameLineLayer !== "undefined") sameLineLayer.clearLayers();
       document.getElementById('dropdown-panel').classList.remove('open');
       const sh = document.getElementById('sheet'); if (sh) { sh.classList.add('visible'); sh.style.display = 'flex'; }
-      renderTrains(allTrains);
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6);
     }
 
@@ -1110,7 +1110,7 @@
       const panel = document.getElementById("dropdown-panel");
       if (panel) panel.classList.remove("open");
       if (typeof updateTopBarMode === "function") updateTopBarMode();
-      renderTrains(allTrains);
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6, { animate: true, duration: 0.8 });
     }
 
@@ -1250,7 +1250,7 @@
         if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; }
         if (typeof updateTopBarMode === "function") updateTopBarMode();
         updatePinBtn();
-        renderTrains(allTrains);
+        renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
         followTrain = true;
         smoothFocusOnTrain(tr.id, 10);
       };
@@ -1588,7 +1588,7 @@
         }).join("");
       }
       panel.classList.add("open");
-      renderTrains(allTrains);
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       centerOnItinerary();
     }
 
@@ -1601,7 +1601,7 @@
       document.getElementById("dropdown-panel").classList.remove("open");
       const sh = document.getElementById("sheet");
       if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; } if (typeof updateTopBarMode === "function") updateTopBarMode();
-      renderTrains(allTrains);
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       centerOnItinerary();
     }
 
@@ -1612,7 +1612,7 @@
       document.getElementById("dropdown-panel").classList.remove("open");
       const sh = document.getElementById("sheet");
       if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; } if (typeof updateTopBarMode === "function") updateTopBarMode();
-      renderTrains(allTrains);
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       const tSel = allTrains.find(t => t.id === activeItinerary.leg1Id);
       if (tSel && tSel.isRunning) {
         followTrain = true;
@@ -1668,6 +1668,23 @@
     
     
     
+    
+    function purgeNonTrainDotsOutsideItinerary() {
+      const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
+      if (typeof map === "undefined" || !map || typeof map.eachLayer !== "function") return;
+      map.eachLayer(layer => {
+        if (!layer || typeof L === "undefined") return;
+        if (layer._isItineraryStop || layer._isTrainMarker) return;
+        if (layer instanceof L.CircleMarker || layer instanceof L.Circle) {
+          const el = layer.getElement ? layer.getElement() : null;
+          if (el) el.style.display = hasRoute ? "" : "none";
+          if (typeof layer.setStyle === "function") {
+            layer.setStyle({ opacity: hasRoute ? 0.9 : 0, fillOpacity: hasRoute ? 0.85 : 0 });
+          }
+        }
+      });
+    }
+
     function syncRfnPointsToItinerary() {
       if (typeof window.rfnLayer === "undefined" || !window.rfnLayer || typeof window.rfnLayer.eachLayer !== "function") return;
       const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
@@ -1719,7 +1736,7 @@
     }
 
     function analyzeActiveItinerary(trains) {
-      if (typeof syncStationsToActiveItinerary === "function") syncStationsToActiveItinerary(); if (typeof syncRfnPointsToItinerary === "function") syncRfnPointsToItinerary();
+      if (typeof syncStationsToActiveItinerary === "function") syncStationsToActiveItinerary(); if (typeof syncRfnPointsToItinerary === "function") syncRfnPointsToItinerary(); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
       if (!activeItinerary) {
         routeLayerGroup.clearLayers();
@@ -2217,7 +2234,7 @@
           showStatusToast("Train figé à sa position actuelle.");
         }
       }
-      renderTrains(allTrains);
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
     };
 
     
@@ -2429,7 +2446,7 @@
           }
           fetchFails = 0; statusEl.textContent = `Direct SNCF · ${data.activeTrainsReturned} en circulation`;
           dotEl.style.background = "var(--green)";
-          renderTrains(allTrains);
+          renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
         }
       } catch (e) {
         if (++fetchFails >= 3 || !allTrains.length) { statusEl.textContent = "Reconnexion flux SNCF...";
@@ -2503,11 +2520,11 @@
       if (zoomRaf || !allTrains || !allTrains.length) return;
       zoomRaf = requestAnimationFrame(() => {
         zoomRaf = null;
-        renderTrains(allTrains);
+        renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       });
     };
     map.on("zoom", onMapZoom);
-    map.on("zoomend", () => { if (allTrains && allTrains.length) renderTrains(allTrains); });
+    map.on("zoomend", () => { if (allTrains && allTrains.length) renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary(); });
 
     function startSmoothTrainLoop() {
       const tick = () => {
@@ -2521,7 +2538,7 @@
               const tier1 = getZoomTier(z1);
               if (window._lastTrainTier !== tier1) {
                 window._lastTrainTier = tier1;
-                renderTrains(allTrains);
+                renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
               } else {
                 const sc1 = z1 >= 11 ? 1.0 : (z1 === 10 ? 0.82 : (z1 === 9 ? 0.68 : (z1 === 8 ? 0.56 : 0.65)));
                 const cars1 = getExactCarsOnPolyline(t1, nowSecSmooth, 3, Math.round(24 * sc1));
@@ -2621,7 +2638,7 @@
       map.setView(map.getCenter(), spec.z, { animate: true, _forceUser: true });
       window._lastTrainTier = spec.tier;
       window.syncZoomTierButtons();
-      if (Array.isArray(allTrains) && allTrains.length) renderTrains(allTrains);
+      if (Array.isArray(allTrains) && allTrains.length) renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
     };
     window.applyZoomSlider = function(val) {
       const n = Number(val);
