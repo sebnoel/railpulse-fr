@@ -2138,7 +2138,6 @@
     function renderSameLineTrains(trains) {
       if (typeof sameLineLayer === "undefined" || !sameLineLayer) return;
       sameLineLayer.clearLayers();
-      // N'afficher les trains sur la même voie que pendant le suivi d'un itinéraire, hors vue FR
       if (typeof activeItinerary === "undefined" || !activeItinerary) return;
       const zSame = typeof map !== "undefined" && map && typeof map.getZoom === "function" ? map.getZoom() : 10;
       const tierSame = typeof getZoomTier === "function" ? getZoomTier(zSame) : (zSame <= 6.5 ? 0 : (zSame < 10 ? 1 : (zSame < 12 ? 2 : 3)));
@@ -2151,23 +2150,27 @@
       const refNames = new Set(refStops.map(s => normStation(s.name)).filter(Boolean));
       const nowSec = Math.floor(Date.now() / 1000);
       const nowMs = Date.now();
+      const pRef = tRef && typeof getTrainRailPosition === "function" ? getTrainRailPosition(tRef, nowSec) : (tRef ? [tRef.lat, tRef.lng] : null);
 
       trains.forEach(t => {
         if (!t || !t.id || activeIds.has(t.id) || !t.isRunning) return;
         const stops = Array.isArray(t.stops) ? t.stops : [];
         const sharesStop = stops.some(s => refNames.has(normStation(s.name)));
-        const pos = typeof getTrainRailPosition === "function"
+        const rawPos = typeof getTrainRailPosition === "function"
           ? getTrainRailPosition(t, nowSec)
           : (typeof getInterpolatedTrainPos === "function" ? getInterpolatedTrainPos(t, nowMs) : (t.lat && t.lng ? [t.lat, t.lng, t.bearing || 0] : null));
-        if (!pos || !isFinite(pos[0]) || !isFinite(pos[1])) return;
+        if (!rawPos || !isFinite(rawPos[0]) || !isFinite(rawPos[1])) return;
 
-        // Si le train ne partage aucune gare avec l'itinéraire, vérifier la proximité (< 35 km)
-        if (!sharesStop && tRef) {
-          const pRef = typeof getTrainRailPosition === "function" ? getTrainRailPosition(tRef, nowSec) : [tRef.lat, tRef.lng];
-          if (!pRef || distKm(pos[0], pos[1], pRef[0], pRef[1]) > 35) return;
+        // Ne garder que les trains partageant une gare avec l'itinéraire ou très proches (< 10 km)
+        if (!sharesStop) {
+          if (!pRef || distKm(rawPos[0], rawPos[1], pRef[0], pRef[1]) > 10) return;
         }
 
-        const angle = typeof pos[2] === "number" && isFinite(pos[2]) ? pos[2] : (t.bearing || 0);
+        const snapped = typeof snapToRail === "function" ? snapToRail(rawPos[1], rawPos[0]) : [rawPos[0], rawPos[1]];
+        const lat = snapped[0], lng = snapped[1];
+        if (pRef && distKm(lat, lng, pRef[0], pRef[1]) > 25) return;
+
+        const angle = typeof rawPos[2] === "number" && isFinite(rawPos[2]) ? rawPos[2] : (t.bearing || 0);
         const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#38bdf8";
         const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
         const w = tierSame === 1 ? 8 : (tierSame === 2 ? 9 : 11);
@@ -2184,7 +2187,7 @@
           html: `<div style="width:${box}px;height:${box}px;opacity:${tierSame === 1 ? 0.82 : 0.92};pointer-events:auto;"><svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible"><g transform="translate(${box/2},${box/2}) rotate(${angle}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`
         });
         const labelDelay = (t.delayMin || 0) > 0 ? "+" + t.delayMin + " min" : "à l'heure";
-        L.marker([pos[0], pos[1]], { icon, zIndexOffset: 420 })
+        L.marker([lat, lng], { icon, zIndexOffset: 420 })
           .bindTooltip(`${t.type || "TGV"} ${t.number || t.id} ${labelDelay}`, { direction: "top", offset: [0, -6] })
           .addTo(sameLineLayer);
       });
