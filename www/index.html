@@ -2138,8 +2138,56 @@
     function renderSameLineTrains(trains) {
       if (typeof sameLineLayer === "undefined" || !sameLineLayer) return;
       sameLineLayer.clearLayers();
-      // Évite les capsules bleues en doublon sur les voies en FR, RÉG et AGG
-      return;
+      // N'afficher les trains sur la même voie que pendant le suivi d'un itinéraire, hors vue FR
+      if (typeof activeItinerary === "undefined" || !activeItinerary) return;
+      const zSame = typeof map !== "undefined" && map && typeof map.getZoom === "function" ? map.getZoom() : 10;
+      const tierSame = typeof getZoomTier === "function" ? getZoomTier(zSame) : (zSame <= 6.5 ? 0 : (zSame < 10 ? 1 : (zSame < 12 ? 2 : 3)));
+      if (tierSame === 0) return;
+      if (!Array.isArray(trains) || !trains.length) return;
+
+      const activeIds = new Set([activeItinerary.leg1Id, activeItinerary.leg2Id].filter(Boolean));
+      const tRef = trains.find(t => t && t.id === activeItinerary.leg1Id);
+      const refStops = (tRef && Array.isArray(tRef.stops)) ? tRef.stops : [];
+      const refNames = new Set(refStops.map(s => normStation(s.name)).filter(Boolean));
+      const nowSec = Math.floor(Date.now() / 1000);
+      const nowMs = Date.now();
+
+      trains.forEach(t => {
+        if (!t || !t.id || activeIds.has(t.id) || !t.isRunning) return;
+        const stops = Array.isArray(t.stops) ? t.stops : [];
+        const sharesStop = stops.some(s => refNames.has(normStation(s.name)));
+        const pos = typeof getTrainRailPosition === "function"
+          ? getTrainRailPosition(t, nowSec)
+          : (typeof getInterpolatedTrainPos === "function" ? getInterpolatedTrainPos(t, nowMs) : (t.lat && t.lng ? [t.lat, t.lng, t.bearing || 0] : null));
+        if (!pos || !isFinite(pos[0]) || !isFinite(pos[1])) return;
+
+        // Si le train ne partage aucune gare avec l'itinéraire, vérifier la proximité (< 35 km)
+        if (!sharesStop && tRef) {
+          const pRef = typeof getTrainRailPosition === "function" ? getTrainRailPosition(tRef, nowSec) : [tRef.lat, tRef.lng];
+          if (!pRef || distKm(pos[0], pos[1], pRef[0], pRef[1]) > 35) return;
+        }
+
+        const angle = typeof pos[2] === "number" && isFinite(pos[2]) ? pos[2] : (t.bearing || 0);
+        const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#38bdf8";
+        const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
+        const w = tierSame === 1 ? 8 : (tierSame === 2 ? 9 : 11);
+        const hLen = tierSame === 1 ? 20 : (tierSame === 2 ? 26 : 32);
+        const noseH = tierSame === 1 ? 5 : 7;
+        const box = hLen + 14;
+        const bodySvg = isTGV
+          ? `<path d="M${w/2},1 C${w-0.8},4 ${w-0.8},9 ${w-0.8},14 L${w-0.8},${hLen-1} L0.8,${hLen-1} L0.8,14 C0.8,9 0.8,4 ${w/2},1 Z" fill="#0f172a" stroke="${color}" stroke-width="1.6"/><polygon points="${w/2},1.5 ${w-2},${noseH} 2,${noseH}" fill="#f8fafc" opacity="0.95"/>`
+          : `<rect x="0.8" y="0.8" width="${w-1.6}" height="${hLen-1.6}" rx="${(w-1.6)/2}" fill="#0f172a" stroke="${color}" stroke-width="1.6"/><rect x="2" y="2" width="${Math.max(2, w-4)}" height="${noseH}" rx="1.5" fill="#f8fafc" opacity="0.92"/>`;
+        const icon = L.divIcon({
+          className: "same-line-train",
+          iconSize: [box, box],
+          iconAnchor: [box / 2, box / 2],
+          html: `<div style="width:${box}px;height:${box}px;opacity:${tierSame === 1 ? 0.82 : 0.92};pointer-events:auto;"><svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible"><g transform="translate(${box/2},${box/2}) rotate(${angle}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`
+        });
+        const labelDelay = (t.delayMin || 0) > 0 ? "+" + t.delayMin + " min" : "à l'heure";
+        L.marker([pos[0], pos[1]], { icon, zIndexOffset: 420 })
+          .bindTooltip(`${t.type || "TGV"} ${t.number || t.id} ${labelDelay}`, { direction: "top", offset: [0, -6] })
+          .addTo(sameLineLayer);
+      });
     }
     function smoothRouteCoords(coords, iterations) {
       if (!Array.isArray(coords) || coords.length < 3) return coords;
@@ -2458,7 +2506,22 @@
     function forceReloadCatalog() {
       localStorage.removeItem("railpulse_catalog_day");
       localStorage.removeItem("railpulse_catalog_json");
-      syncCatalogFromWorker().then(() => { refreshData(); closeSettings(); });
+      syncCatalogFromWorker().then(() => { 
+    function applyInitialFranceViewOnce() {
+      if (window._rpInitialFitDone || activeItinerary) return;
+      if (typeof map !== "undefined" && map && typeof map.invalidateSize === "function") {
+        map.invalidateSize({ animate: false });
+      }
+      if (typeof fitFranceByCardinals === "function") {
+        fitFranceByCardinals(false);
+        window._rpInitialFitDone = true;
+      }
+    }
+
+    requestAnimationFrame(applyInitialFranceViewOnce);
+    setTimeout(applyInitialFranceViewOnce, 350);
+    setTimeout(applyInitialFranceViewOnce, 1200);
+    refreshData(); closeSettings(); });
     }
     function saveSettings() {
       const notify = document.getElementById("notify-changes").checked;
