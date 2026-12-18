@@ -2232,17 +2232,18 @@
         const maxKm = sharesStop ? 14 : 8;
         if (dTrack > maxKm) return;
 
-        // Calculer le bearing ÉCRAN (pas géographique) pour l'orientation SVG
-        let angle = typeof rawPos[2] === "number" && isFinite(rawPos[2]) ? rawPos[2] : (t.bearing || 0);
-        let nextIdx = stops.findIndex(s => s.ts > nowSec);
-        if (nextIdx === -1) nextIdx = stops.length - 1;
-        if (nextIdx > 0) {
-          const stB = stops[nextIdx];
-          const pA = map.latLngToContainerPoint([lat, lng]);
-          const pB = map.latLngToContainerPoint([stB.lat, stB.lng]);
-          if (Math.hypot(pB.x - pA.x, pB.y - pA.y) > 1) {
-            angle = (Math.atan2(pB.x - pA.x, -(pB.y - pA.y)) * 180 / Math.PI + 360) % 360;
-          }
+        // Convertir le bearing géographique rail → bearing ÉCRAN pour l'orientation SVG
+        // rawPos[2] est le bearing précis le long du segment rail (calculé par getTrainRailPosition)
+        // On projette un petit décalage dans cette direction pour obtenir l'angle en pixels écran
+        const geoBrg = typeof rawPos[2] === "number" && isFinite(rawPos[2]) ? rawPos[2] : (t.bearing || 0);
+        const brgRad = geoBrg * Math.PI / 180;
+        const dLat = 0.005 * Math.cos(brgRad);
+        const dLng = 0.005 * Math.sin(brgRad) / Math.cos(lat * Math.PI / 180);
+        const pA = map.latLngToContainerPoint([lat, lng]);
+        const pB = map.latLngToContainerPoint([lat + dLat, lng + dLng]);
+        let angle = 0;
+        if (Math.hypot(pB.x - pA.x, pB.y - pA.y) > 0.5) {
+          angle = (Math.atan2(pB.x - pA.x, -(pB.y - pA.y)) * 180 / Math.PI + 360) % 360;
         }
         const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#38bdf8";
         const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
