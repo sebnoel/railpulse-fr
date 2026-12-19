@@ -1861,7 +1861,7 @@
       
 
       if (routeLayerGroup.getLayers().length === 0) {
-        drawTrainPolyline(t1, "#10b981", activeItinerary.transferStation);
+        drawTrainPolyline(t1, "#38bdf8", activeItinerary.transferStation);
         if (t2) drawTrainPolyline(t2, "#a855f7", activeItinerary.transferStation);
       }
 
@@ -2034,44 +2034,28 @@
 
     
     function buildArticulatedTrainSvg(isTGV, color, brgFront, brgMid, brgRear, scale, show3Cars) {
-      const glow = ""; // retiré pour 60 FPS constants sur iOS
       const s = scale || 1;
       const w = 14, hCar = 26;
-      const jointY = hCar * 0.5 + 1.0; // point d accroche exact avant/arrière du wagon central
+      const jointY = hCar * 0.5 + 1.0;
 
-      // Normaliser la différence d angle entre -180 et +180
       const rel = (a, b) => ((a - b + 540) % 360) - 180;
       const dFront = Math.max(-65, Math.min(65, rel(brgFront, brgMid)));
       const dRear = Math.max(-65, Math.min(65, rel(brgRear, brgMid)));
 
       const frontShape = isTGV
-        ? `<path d="M5,0 L1,0 L1,-16 C1,-22 3,-25 7,-25 C11,-25 13,-22 13,-16 L13,0 L9,0 Z" transform="translate(-7,0)" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
-           <path d="M3.5,-18 C4.5,-21.2 9.5,-21.2 10.5,-18 L10,-15.5 L4,-15.5 Z" transform="translate(-7,0)" fill="${color}" opacity="0.9"/>
-           <polygon points="4,-26 10,-26 13,-40 1,-40" transform="translate(-7,0)" fill="${color}" opacity="0.22"/>`
-        : `<rect x="-5.8" y="-25" width="11.6" height="25" rx="4.5" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
-           <rect x="-3.8" y="-22.5" width="7.6" height="3.6" rx="1.4" fill="${color}" opacity="0.9"/>
-           <rect x="-3" y="-16" width="6" height="11" rx="1" fill="${color}" opacity="0.18"/>`;
+        ? `<path d="M0,-25 C4,-22 6,-18 6,-13 L6,0 L-6,0 L-6,-13 C-6,-18 -4,-22 0,-25 Z" fill="${color}"/><path d="M0,-21 C-2,-18 -3.5,-15.5 -4,-13 L4,-13 C3.5,-15.5 2,-18 0,-21 Z" fill="#f8fafc" opacity="0.85"/>`
+        : `<rect x="-6" y="-25" width="12" height="25" rx="3" fill="${color}"/><rect x="-4" y="-22" width="8" height="5" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
 
-      const midShape = `<rect x="-5.5" y="${-hCar/2}" width="11" height="${hCar}" rx="2" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
-                        <rect x="-3" y="-8" width="6" height="16" rx="1" fill="${color}" opacity="0.18"/>`;
+      const midShape = `<rect x="-5.5" y="${-hCar/2}" width="11" height="${hCar}" rx="2" fill="${color}"/>`;
 
       const rearShape = isTGV
-        ? `<path d="M5,0 L1,0 L1,16 C1,22 3,25 7,25 C11,25 13,22 13,16 L13,0 L9,0 Z" transform="translate(-7,0)" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
-           <path d="M3.5,18 C4.5,21.2 9.5,21.2 10.5,18 L10,15.5 L4,15.5 Z" transform="translate(-7,0)" fill="${color}" opacity="0.9"/>`
-        : `<rect x="-5.8" y="0" width="11.6" height="25" rx="4.5" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
-           <rect x="-3.8" y="18.9" width="7.6" height="3.6" rx="1.4" fill="${color}" opacity="0.9"/>
-           <rect x="-3" y="5" width="6" height="11" rx="1" fill="${color}" opacity="0.18"/>`;
+        ? `<path d="M0,25 C4,22 6,18 6,13 L6,0 L-6,0 L-6,13 C-6,18 -4,22 0,25 Z" fill="${color}"/><path d="M0,21 C-2,18 -3.5,15.5 -4,13 L4,13 C3.5,15.5 2,18 0,21 Z" fill="#f8fafc" opacity="0.85"/>`
+        : `<rect x="-6" y="0" width="12" height="25" rx="3" fill="${color}"/>`;
 
       const inner = show3Cars
         ? `<g transform="rotate(${brgMid}) scale(${s})">
-             <!-- Wagon du milieu (référence) -->
              ${midShape}
-             <!-- Soufflets d attelage -->
-             <circle cx="0" cy="${-jointY}" r="2.2" fill="${color}"/>
-             <circle cx="0" cy="${jointY}" r="2.2" fill="${color}"/>
-             <!-- Motrice avant articulée au point (0, -jointY) -->
              <g transform="translate(0, ${-jointY}) rotate(${dFront})">${frontShape}</g>
-             <!-- Motrice arrière articulée au point (0, +jointY) -->
              <g transform="translate(0, ${jointY}) rotate(${dRear})">${rearShape}</g>
            </g>`
         : `<g transform="rotate(${brgMid}) scale(${s})">
@@ -2079,51 +2063,38 @@
            </g>`;
 
       const box = 96;
-      return `<svg width="${box}" height="${box}" viewBox="${-box/2} ${-box/2} ${box} ${box}" overflow="visible" style="${glow}pointer-events:none;">${inner}</svg>`;
+      return `<svg width="${box}" height="${box}" viewBox="${-box/2} ${-box/2} ${box} ${box}" overflow="visible" style="pointer-events:none;">${inner}</svg>`;
     }
 
     function buildCarSvg(role, isTGV, color, brg, isActive) {
       const w = isActive ? 14 : 10;
       const h = isActive ? 28 : 20;
-      const glow = `filter:drop-shadow(0 0 ${isActive ? 7 : 4}px ${color});`;
-      // role: "front" | "mid" | "rear"
       let body = "";
       if (isTGV) {
         if (role === "front") {
-          body = `<path d="M5,26 L1,26 L1,10 C1,4 3,1 7,1 C11,1 13,4 13,10 L13,26 L9,26 Z" fill="#ffffff" stroke="${color}" stroke-width="1.6"/>
-                  <path d="M3.5,8 C4.5,4.8 9.5,4.8 10.5,8 L10,10.5 L4,10.5 Z" fill="${color}" opacity="0.9"/>
-                  <polygon points="4,0 10,0 13,-14 1,-14" fill="url(#beam)" opacity="0.35"/>`;
+          body = `<path d="M7,1 C11,4 13,7 13,10 L13,26 L1,26 L1,10 C1,7 3,4 7,1 Z" fill="${color}"/><path d="M7,4 C5,6 3.5,8 3,10 L11,10 C10.5,8 9,6 7,4 Z" fill="#f8fafc" opacity="0.85"/>`;
         } else if (role === "rear") {
-          body = `<path d="M5,2 L1,2 L1,18 C1,24 3,27 7,27 C11,27 13,24 13,18 L13,2 L9,2 Z" fill="#ffffff" stroke="${color}" stroke-width="1.6"/>
-                  <path d="M3.5,20 C4.5,23.2 9.5,23.2 10.5,20 L10,17.5 L4,17.5 Z" fill="${color}" opacity="0.9"/>`;
+          body = `<path d="M7,27 C11,24 13,21 13,18 L13,2 L1,2 L1,18 C1,21 3,24 7,27 Z" fill="${color}"/><path d="M7,24 C5,22 3.5,20 3,18 L11,18 C10.5,20 9,22 7,24 Z" fill="#f8fafc" opacity="0.85"/>`;
         } else {
-          body = `<rect x="1.5" y="1" width="11" height="26" rx="2" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
-                  <rect x="4" y="6" width="6" height="16" rx="1" fill="${color}" opacity="0.18"/>`;
+          body = `<rect x="1.5" y="1" width="11" height="26" rx="2" fill="${color}"/>`;
         }
       } else {
-        // TER compact / arrondi
         if (role === "front") {
-          body = `<rect x="1.2" y="1" width="11.6" height="25.5" rx="4.5" fill="#ffffff" stroke="${color}" stroke-width="1.6"/>
-                  <rect x="3.2" y="3.5" width="7.6" height="3.6" rx="1.4" fill="${color}" opacity="0.9"/>
-                  <rect x="4" y="10" width="6" height="12" rx="1" fill="${color}" opacity="0.18"/>
-                  <polygon points="3.5,0.5 10.5,0.5 12.5,-10 1.5,-10" fill="url(#beam)" opacity="0.28"/>`;
+          body = `<rect x="1" y="1" width="12" height="25.5" rx="3" fill="${color}"/><rect x="3" y="3" width="8" height="4.5" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
         } else if (role === "rear") {
-          body = `<rect x="1.2" y="1.5" width="11.6" height="25.5" rx="4.5" fill="#ffffff" stroke="${color}" stroke-width="1.6"/>
-                  <rect x="3.2" y="20.9" width="7.6" height="3.6" rx="1.4" fill="${color}" opacity="0.9"/>
-                  <rect x="4" y="6" width="6" height="12" rx="1" fill="${color}" opacity="0.18"/>`;
+          body = `<rect x="1" y="1.5" width="12" height="25.5" rx="3" fill="${color}"/>`;
         } else {
-          body = `<rect x="1.5" y="1" width="11" height="26" rx="2.5" fill="#ffffff" stroke="${color}" stroke-width="1.5"/>
-                  <rect x="4" y="6" width="6" height="16" rx="1" fill="${color}" opacity="0.18"/>`;
+          body = `<rect x="1.5" y="1" width="11" height="26" rx="3" fill="${color}"/>`;
         }
       }
-      return `<svg width="${w}" height="${h}" viewBox="0 0 14 28" overflow="visible" style="transform:rotate(${brg}deg);${glow}"><defs><linearGradient id="beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="${color}" stop-opacity="0.7"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${body}</svg>`;
+      return `<svg width="${w}" height="${h}" viewBox="0 0 14 28" overflow="visible" style="transform:rotate(${brg}deg);filter:drop-shadow(0 0 ${isActive ? 7 : 4}px ${color});">${body}</svg>`;
     }
 
     
     
     function getZoomTier(z) {
       if (z <= 6.5) return 0;
-      if (z < 10) return 1;
+      if (z < 9) return 1;
       if (z < 12) return 2;
       return 3;
     }
@@ -2134,41 +2105,42 @@
 
       if (tier === 0) {
         const size = isActive ? 15 : 9;
+        const triH = isActive ? 10 : 6;
+        const triW = isActive ? 8 : 5;
+        const box = size + triH + 4;
         const borderW = isActive ? 2.2 : 1.3;
         return L.divIcon({
           className: "",
-          html: `<div class="train-marker-wrap" style="width:${size}px;height:${size}px;opacity:${isActive ? 1 : 0.92};"><div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:${borderW}px solid rgba(255,255,255,0.92);box-shadow:0 0 ${isActive ? 9 : 4}px ${color};"></div></div>`,
-          iconSize: [size, size],
-          iconAnchor: [size / 2, size / 2]
+          html: `<div class="train-marker-wrap" style="width:${box}px;height:${box}px;opacity:${isActive ? 1 : 0.92};"><svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible"><g transform="translate(${box/2},${box/2}) rotate(${brg})"><circle cx="0" cy="${triH/2+1}" r="${size/2}" fill="${color}" stroke="rgba(255,255,255,0.9)" stroke-width="${borderW}"/><polygon points="0,${-(size/2+triH/2+1)} ${triW/2},${-(size/2-triH/2+1)} ${-triW/2},${-(size/2-triH/2+1)}" fill="${color}"/></g></svg></div>`,
+          iconSize: [box, box],
+          iconAnchor: [box / 2, box / 2]
         });
       }
       if (tier === 1) {
         const w = isActive ? 13 : 8;
-        const hLen = isActive ? 32 : 18;
-        const noseH = isActive ? 8 : 5;
+        const hLen = isActive ? 32 : 20;
         const bodySvg = isTGV
-          ? `<path d="M${w/2},1 C${w-1},4 ${w-1},10 ${w-1},15 L${w-1},${hLen-1} L1,${hLen-1} L1,15 C1,10 1,4 ${w/2},1 Z" fill="#ffffff" stroke="${color}" stroke-width="${isActive ? 2.2 : 1.5}"/><polygon points="${w/2},1.5 ${w-2.5},${noseH} 2.5,${noseH}" fill="${color}" opacity="0.92"/>`
-          : `<rect x="1" y="1" width="${w-2}" height="${hLen-2}" rx="${(w-2)/2}" fill="#ffffff" stroke="${color}" stroke-width="${isActive ? 2.2 : 1.5}"/><rect x="2.5" y="2.5" width="${Math.max(2, w-5)}" height="${noseH}" rx="2" fill="${color}" opacity="0.9"/>`;
+          ? `<path d="M${w/2},1 C${w-1},4 ${w-0.5},7 ${w-0.5},10 L${w-0.5},${hLen-0.5} L0.5,${hLen-0.5} L0.5,10 C0.5,7 1,4 ${w/2},1 Z" fill="${color}"/><path d="M${w/2},4 C${w/2-1.5},6 ${w/2-2.5},8 ${w/2-3},10 L${w/2+3},10 C${w/2+2.5},8 ${w/2+1.5},6 ${w/2},4 Z" fill="#f8fafc" opacity="0.85"/>`
+          : `<rect x="0.5" y="0.5" width="${w-1}" height="${hLen-1}" rx="2" fill="${color}"/><rect x="${w*0.2}" y="2" width="${w*0.6}" height="${hLen*0.18}" rx="1.2" fill="#f8fafc" opacity="0.85"/>`;
         const box = isActive ? 64 : 44;
         return L.divIcon({
           className: "",
-          html: `<div class="train-marker-wrap" style="width:${box}px;height:${box}px;opacity:${isActive ? 1 : 0.82};">${isActive ? tagHtml : ""}<svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible" style="${isActive ? "filter:drop-shadow(0 0 8px rgba(16,185,129,0.75));" : ""}"><g transform="translate(${box/2},${box/2}) rotate(${brg}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`,
+          html: `<div class="train-marker-wrap" style="width:${box}px;height:${box}px;opacity:${isActive ? 1 : 0.85};">${isActive ? tagHtml : ""}<svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible" style="${isActive ? `filter:drop-shadow(0 0 8px ${color}80);` : ""}"><g transform="translate(${box/2},${box/2}) rotate(${brg}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`,
           iconSize: [box, box],
           iconAnchor: [box / 2, box / 2]
         });
       }
 
       if (tier === 2) {
-        const w = isActive ? 15 : 9;
-        const hLen = isActive ? 42 : 24;
-        const noseH = isActive ? 10 : 6;
+        const w = isActive ? 15 : 10;
+        const hLen = isActive ? 46 : 28;
         const bodySvg = isTGV
-          ? `<path d="M${w/2},1 C${w-0.8},5 ${w-0.8},12 ${w-0.8},19 L${w-0.8},${hLen-1} L0.8,${hLen-1} L0.8,19 C0.8,12 0.8,5 ${w/2},1 Z" fill="#ffffff" stroke="${color}" stroke-width="${isActive ? 2.4 : 1.6}"/><polygon points="${w/2},1.5 ${w-2.2},${noseH+2} 2.2,${noseH+2}" fill="${color}" opacity="0.92"/><rect x="3.2" y="${noseH+5}" width="${Math.max(2, w-6.4)}" height="${Math.max(4, hLen-noseH-10)}" rx="1.5" fill="${color}" opacity="0.22"/>`
-          : `<rect x="1" y="1" width="${w-2}" height="${hLen-2}" rx="4.5" fill="#ffffff" stroke="${color}" stroke-width="${isActive ? 2.4 : 1.6}"/><rect x="2.8" y="2.8" width="${Math.max(2, w-5.6)}" height="${noseH}" rx="2" fill="${color}" opacity="0.9"/><rect x="3.2" y="${noseH+5}" width="${Math.max(2, w-6.4)}" height="${Math.max(4, hLen-noseH-10)}" rx="1.5" fill="${color}" opacity="0.2"/>`;
+          ? `<path d="M${w/2},1 C${w-1},4 ${w-0.5},8 ${w-0.5},12 L${w-0.5},${hLen-2} C${w-0.5},${hLen-0.5} ${w-1.5},${hLen} ${w/2},${hLen} C1.5,${hLen} 0.5,${hLen-0.5} 0.5,${hLen-2} L0.5,12 C0.5,8 1,4 ${w/2},1 Z" fill="${color}"/><path d="M${w/2},4.5 C${w/2-2},7 ${w/2-3},9.5 ${w/2-3.5},12 L${w/2+3.5},12 C${w/2+3},9.5 ${w/2+2},7 ${w/2},4.5 Z" fill="#f8fafc" opacity="0.85"/>`
+          : `<rect x="0.5" y="0.5" width="${w-1}" height="${hLen-1}" rx="3" fill="${color}"/><rect x="${w*0.2}" y="2.5" width="${w*0.6}" height="${hLen*0.15}" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
         const box = isActive ? 76 : 52;
         return L.divIcon({
           className: "",
-          html: `<div class="train-marker-wrap" style="width:${box}px;height:${box}px;opacity:${isActive ? 1 : 0.86};">${isActive ? tagHtml : ""}<svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible" style="${isActive ? "filter:drop-shadow(0 0 9px rgba(16,185,129,0.8));" : ""}"><g transform="translate(${box/2},${box/2}) rotate(${brg}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`,
+          html: `<div class="train-marker-wrap" style="width:${box}px;height:${box}px;opacity:${isActive ? 1 : 0.88};">${isActive ? tagHtml : ""}<svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible" style="${isActive ? `filter:drop-shadow(0 0 9px ${color}80);` : ""}"><g transform="translate(${box/2},${box/2}) rotate(${brg}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`,
           iconSize: [box, box],
           iconAnchor: [box / 2, box / 2]
         });
@@ -2269,15 +2241,15 @@
         if (Math.hypot(pB.x - pA.x, pB.y - pA.y) > 0.5) {
           angle = (Math.atan2(pB.x - pA.x, -(pB.y - pA.y)) * 180 / Math.PI + 360) % 360;
         }
-        const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#38bdf8";
+        const color = (t.delayMin || 0) > 5 ? "#ef4444" : "#10b981";
         const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
         const w = tierSame === 1 ? 8 : (tierSame === 2 ? 9 : 11);
         const hLen = tierSame === 1 ? 20 : (tierSame === 2 ? 26 : 32);
         const noseH = tierSame === 1 ? 5 : 7;
         const box = hLen + 14;
         const bodySvg = isTGV
-          ? `<path d="M${w/2},1 C${w-0.8},4 ${w-0.8},9 ${w-0.8},14 L${w-0.8},${hLen-1} L0.8,${hLen-1} L0.8,14 C0.8,9 0.8,4 ${w/2},1 Z" fill="#0f172a" stroke="${color}" stroke-width="1.6"/><polygon points="${w/2},1.5 ${w-2},${noseH} 2,${noseH}" fill="#f8fafc" opacity="0.95"/>`
-          : `<rect x="0.8" y="0.8" width="${w-1.6}" height="${hLen-1.6}" rx="${(w-1.6)/2}" fill="#0f172a" stroke="${color}" stroke-width="1.6"/><rect x="2" y="2" width="${Math.max(2, w-4)}" height="${noseH}" rx="1.5" fill="#f8fafc" opacity="0.92"/>`;
+          ? `<path d="M${w/2},1 C${w-0.8},4 ${w-0.8},9 ${w-0.8},14 L${w-0.8},${hLen-1} L0.8,${hLen-1} L0.8,14 C0.8,9 0.8,4 ${w/2},1 Z" fill="${color}"/><path d="M${w/2},3 C${w/2-1.5},5 2,${noseH-1} 2,${noseH} L${w-2},${noseH} C${w-2},${noseH-1} ${w/2+1.5},5 ${w/2},3 Z" fill="#f8fafc" opacity="0.85"/>`
+          : `<rect x="0.8" y="0.8" width="${w-1.6}" height="${hLen-1.6}" rx="3" fill="${color}"/><rect x="2" y="2" width="${Math.max(2, w-4)}" height="${noseH}" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
         const icon = L.divIcon({
           className: "same-line-train",
           iconSize: [box, box],
@@ -2500,7 +2472,7 @@
         const sLat = pos[0], sLng = pos[1], rot = pos[2] || t.bearing || 0;
         const cls = isLeg1 ? "train-marker me" : (isLeg2 ? "train-marker conn" : (t.delayMin > 5 ? "train-marker delayed" : "train-marker"));
         const isTGV = (t.type || "").toUpperCase().includes("TGV");
-        const color = isLeg1 ? "#10b981" : (isLeg2 ? "#a855f7" : (t.delayMin > 5 ? "#ef4444" : (isTGV ? "#10b981" : "#38bdf8")));
+        const color = isLeg1 ? "#10b981" : (isLeg2 ? "#a855f7" : (t.delayMin > 5 ? "#ef4444" : "#10b981"));
         const isActive = Boolean(isLeg1 || isLeg2);
         const z = map.getZoom ? map.getZoom() : 10;
         const tier = getZoomTier(z);
