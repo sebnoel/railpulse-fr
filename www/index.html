@@ -2352,7 +2352,57 @@
       if (typeof activeItinerary === "undefined" || !activeItinerary) return;
       const zSame = typeof map !== "undefined" && map && typeof map.getZoom === "function" ? map.getZoom() : 10;
       const tierSame = typeof getZoomTier === "function" ? getZoomTier(zSame) : (zSame < 9 ? 0 : (zSame < 10.5 ? 1 : (zSame < 12 ? 2 : 3)));
-      if (tierSame === 0) return;
+      if (tierSame === 0) {
+        const activeIds0 = new Set([activeItinerary.leg1Id, activeItinerary.leg2Id].filter(Boolean));
+        const tRef0 = trains.find(t => t && t.id === activeItinerary.leg1Id);
+        const refStops0 = (tRef0 && Array.isArray(tRef0.stops)) ? tRef0.stops : [];
+        const refNames0 = new Set(refStops0.map(s => normStation(s.name)).filter(Boolean));
+        const nowSec0 = Math.floor(Date.now() / 1000);
+        const trackPts0 = [];
+        for (let i = 0; i < refStops0.length; i++) {
+          const s = refStops0[i];
+          if (s && isFinite(s.lat) && isFinite(s.lng)) trackPts0.push([s.lat, s.lng]);
+          if (i < refStops0.length - 1) {
+            const a = refStops0[i], b = refStops0[i + 1];
+            if (a && b && isFinite(a.lat) && isFinite(a.lng) && isFinite(b.lat) && isFinite(b.lng)) {
+              const seg = typeof computeRailSegment === "function" ? computeRailSegment(a.lat, a.lng, b.lat, b.lng) : [[a.lat, a.lng], [b.lat, b.lng]];
+              const step = Math.max(1, Math.floor(seg.length / 20));
+              for (let k = 0; k < seg.length; k += step) trackPts0.push(seg[k]);
+            }
+          }
+        }
+        trains.forEach(t => {
+          if (!t || !t.id || activeIds0.has(t.id) || !t.isRunning) return;
+          const stops = Array.isArray(t.stops) ? t.stops : [];
+          const sharesStop = stops.some(s => refNames0.has(normStation(s.name)));
+          const rawPos = getTrainRailPosition(t, nowSec0);
+          if (!rawPos || !isFinite(rawPos[0]) || !isFinite(rawPos[1])) return;
+          let dTrack = 0;
+          if (trackPts0.length) {
+            dTrack = Infinity;
+            for (let i = 0; i < trackPts0.length; i++) {
+              const d = distKm(rawPos[0], rawPos[1], trackPts0[i][0], trackPts0[i][1]);
+              if (d < dTrack) dTrack = d;
+            }
+          }
+          if (dTrack > (sharesStop ? 14 : 8)) return;
+          const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
+          const slDelayed = (t.delayMin || 0) > 5;
+          const color = isTGV ? (slDelayed ? "#ef4444" : "#10b981") : "#3b82f6";
+          const labelDelay = (t.delayMin || 0) > 0 ? "+" + t.delayMin + " min" : "à l'heure";
+          L.circleMarker([rawPos[0], rawPos[1]], {
+            radius: isTGV ? 4 : 3.2,
+            color: "rgba(255,255,255,0.88)",
+            weight: 1,
+            fillColor: color,
+            fillOpacity: 0.92,
+            pane: "highlightPane"
+          })
+            .bindTooltip(`${t.type || "TGV"} ${t.number || t.id} ${labelDelay}`, { direction: "top", offset: [0, -6] })
+            .addTo(sameLineLayer);
+        });
+        return;
+      }
       if (!Array.isArray(trains) || !trains.length) return;
 
       const activeIds = new Set([activeItinerary.leg1Id, activeItinerary.leg2Id].filter(Boolean));
