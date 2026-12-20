@@ -2347,6 +2347,9 @@
     }
 
     function renderSameLineTrains(trains) {
+      if (map && map._animatingZoom && window._sameLineCacheLayer) {
+        return;
+      }
       if (typeof sameLineLayer === "undefined" || !sameLineLayer) return;
       sameLineLayer.clearLayers();
       if (typeof activeItinerary === "undefined" || !activeItinerary) return;
@@ -2396,7 +2399,7 @@
             weight: 1,
             fillColor: color,
             fillOpacity: 0.92,
-            pane: "highlightPane"
+            pane: "hiPane"
           })
             .bindTooltip(`${t.type || "TGV"} ${t.number || t.id} ${labelDelay}`, { direction: "top", offset: [0, -6] })
             .addTo(sameLineLayer);
@@ -2888,11 +2891,21 @@
       if (zoomRaf || !allTrains || !allTrains.length) return;
       zoomRaf = requestAnimationFrame(() => {
         zoomRaf = null;
-        renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+        if (map && map._animatingZoom) return;
+        renderTrains(allTrains);
+        if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       });
     };
     map.on("zoom", onMapZoom);
-    map.on("zoomend", () => { if (allTrains && allTrains.length) renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary(); });
+    map.on("zoomend", () => {
+      if (routeCanvasRenderer && typeof routeCanvasRenderer._update === "function") {
+        try { routeCanvasRenderer._update(); } catch (e) {}
+      }
+      if (allTrains && allTrains.length) {
+        renderTrains(allTrains);
+        if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      }
+    });
 
     function startSmoothTrainLoop() {
       const tick = () => {
