@@ -2231,8 +2231,8 @@
     
     
     function getZoomTier(z) {
-      if (z <= 6.5) return 0;
-      if (z < 9) return 1;
+      if (z < 9) return 0;
+      if (z < 10.5) return 1;
       if (z < 12) return 2;
       return 3;
     }
@@ -2351,7 +2351,7 @@
       sameLineLayer.clearLayers();
       if (typeof activeItinerary === "undefined" || !activeItinerary) return;
       const zSame = typeof map !== "undefined" && map && typeof map.getZoom === "function" ? map.getZoom() : 10;
-      const tierSame = typeof getZoomTier === "function" ? getZoomTier(zSame) : (zSame <= 6.5 ? 0 : (zSame < 10 ? 1 : (zSame < 12 ? 2 : 3)));
+      const tierSame = typeof getZoomTier === "function" ? getZoomTier(zSame) : (zSame < 9 ? 0 : (zSame < 10.5 ? 1 : (zSame < 12 ? 2 : 3)));
       if (tierSame === 0) return;
       if (!Array.isArray(trains) || !trains.length) return;
 
