@@ -492,7 +492,7 @@
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
           <span class="badge ok" id="ui-status-badge">--</span>
-          <button id="pause-train-btn" onclick="toggleTrainPause(event)" title="Mettre en pause (train à l'arrêt)" style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-right:6px;">⏸</button><button class="sheet-close-btn" onclick="closeTrainCard(event)" title="Fermer">×</button>
+          <button id="pause-train-btn" onclick="toggleTrainPause(event)" title="Mettre en pause (train à l'arrêt)" style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-size:12px;cursor:pointer;display:none;align-items:center;justify-content:center;margin-right:6px;">⏸</button><button class="sheet-close-btn" onclick="closeTrainCard(event)" title="Fermer">×</button>
         </div>
       </div>
     </div>
@@ -862,7 +862,7 @@
     function clearItineraryFocus() {
       const bd = document.getElementById("bottom-drawer"); if (bd) bd.style.display = "none";
       document.querySelector(".bottom-card")?.classList.remove("visible");
-      window._userIsOnTrain = false;
+      window._userIsOnTrain = false; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "none";
       window._wifiTrainFix = null;
       activeItinerary = null; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers(); if (typeof updateTopBarMode === "function") updateTopBarMode();
       candidateTrainIds.clear();
@@ -1122,7 +1122,7 @@
     function closeTrainCard(e) {
       if (e) e.stopPropagation();
       followTrain = false;
-      window._userIsOnTrain = false;
+      window._userIsOnTrain = false; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "none";
       window._wifiTrainFix = null;
       activeItinerary = null; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
       candidateTrainIds.clear();
@@ -1260,7 +1260,7 @@
         const tr = allTrains.find(t => t.id === opt.leg1Id);
         if (!tr) return;
         // L'utilisateur a confirmé être dans le train → activer le recalage GPS
-        window._userIsOnTrain = true;
+        window._userIsOnTrain = true; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "flex";
         activeItinerary = {
           leg1Id: tr.id,
           leg2Id: null,
@@ -1539,71 +1539,105 @@
       const minWalk = parseInt(localStorage.getItem("railpulse_min_walk") || "6", 10);
       const isUpcoming = document.getElementById("mode-upcoming")?.classList.contains("active");
 
+      const isHubQuery = (q, city) => {
+        const n = normTxt(q);
+        return n.includes(city) && (n.includes("toutes gares") || n === city);
+      };
+
+      const matchStationStrict = (stationName, rawQuery) => {
+        if (!stationName || !rawQuery) return false;
+        const s = normTxt(stationName);
+        if (isHubQuery(rawQuery, "paris")) {
+          return /\bparis\b|montparnasse|vaugirard|gare de lyon|bercy|austerlitz|saint lazare|nord|est/.test(s);
+        }
+        if (isHubQuery(rawQuery, "lyon")) {
+          return /\blyon\b|part dieu|perrache|saint exupery/.test(s);
+        }
+        if (isHubQuery(rawQuery, "lille")) return /\blille\b/.test(s);
+        if (isHubQuery(rawQuery, "marseille")) return /\bmarseille\b/.test(s);
+        if (isHubQuery(rawQuery, "bordeaux")) return /\bbordeaux\b/.test(s);
+        if (isHubQuery(rawQuery, "montpellier")) return /\bmontpellier\b/.test(s);
+        if (isHubQuery(rawQuery, "nimes")) return /\bnimes\b/.test(s);
+        if (isHubQuery(rawQuery, "avignon")) return /\bavignon\b/.test(s);
+        if (isHubQuery(rawQuery, "valence")) return /\bvalence\b/.test(s);
+        return isSameStation(stationName, rawQuery);
+      };
+
       const matchWindow = (t, depTs, arrTs) => isUpcoming
         ? (depTs >= nowSec - 300 && depTs <= Math.max(targetTs + 10800, nowSec + 14400))
         : (Boolean(t.isRunning) && (!arrTs || arrTs >= nowSec - 300));
 
-      const fromOrig = [];
-      const toDest = [];
+      const options = [];
+      // 1. Directs orientés (oIdx < dIdx)
       allTrains.forEach(t => {
         const stops = t.stops || [];
-        const oIdx = stops.findIndex(s => isSameStation(s.name, origRaw));
-        const dIdx = stops.findIndex(s => isSameStation(s.name, destRaw));
-        if (oIdx !== -1 && oIdx < stops.length - 1) fromOrig.push({ t, oIdx, oStop: stops[oIdx] });
-        if (dIdx > 0) toDest.push({ t, dIdx, dStop: stops[dIdx] });
+        if (stops.length < 2) return;
+        const oIdx = stops.findIndex(s => matchStationStrict(s.name, origRaw));
+        if (oIdx === -1 || oIdx >= stops.length - 1) return;
+        const dIdx = stops.findIndex((s, i) => i > oIdx && matchStationStrict(s.name, destRaw));
+        if (dIdx === -1) return;
+        const oStop = stops[oIdx], dStop = stops[dIdx];
+        if (!matchWindow(t, oStop.ts, dStop.ts)) return;
+        options.push({
+          type: "direct", leg1Id: t.id, leg2Id: null, transferStation: null,
+          originName: displayStationName(oStop.name), destName: displayStationName(dStop.name),
+          depTime: oStop.time, arrTime: dStop.time, depTs: oStop.ts, marginMin: null,
+          label: t.id, sub: oStop.time + " → " + dStop.time + " (" + displayStationName(dStop.name) + ")",
+          delayMin: t.delayMin || 0
+        });
       });
 
-      const options = [];
-      // 1. Directs
-      fromOrig.forEach(f => {
-        const dIdx = f.t.stops.findIndex((s, i) => i > f.oIdx && isSameStation(s.name, destRaw));
-        if (dIdx !== -1 && matchWindow(f.t, f.oStop.ts, f.t.stops[dIdx].ts)) {
-          const dStop = f.t.stops[dIdx];
-          options.push({
-            type: "direct", leg1Id: f.t.id, leg2Id: null, transferStation: null,
-            originName: f.oStop.name, destName: dStop.name,
-            depTime: f.oStop.time, arrTime: dStop.time, depTs: f.oStop.ts, marginMin: null,
-            label: f.t.id, sub: f.oStop.time + " → " + dStop.time + " (" + f.oStop.name + ")",
-            delayMin: f.t.delayMin || 0
-          });
-        }
-      });
+      // 2. Correspondances orientées avec 1 changement
+      if (options.length === 0) {
+        const fromOrig = [];
+        const toDest = [];
+        allTrains.forEach(t => {
+          const stops = t.stops || [];
+          const oIdx = stops.findIndex(s => matchStationStrict(s.name, origRaw));
+          const dIdx = stops.findIndex(s => matchStationStrict(s.name, destRaw));
+          if (oIdx !== -1 && oIdx < stops.length - 1) fromOrig.push({ t, oIdx, oStop: stops[oIdx] });
+          if (dIdx > 0) toDest.push({ t, dIdx, dStop: stops[dIdx] });
+        });
+        fromOrig.forEach(f1 => {
+          if (!matchWindow(f1.t, f1.oStop.ts, f1.t.stops[f1.t.stops.length - 1].ts)) return;
+          for (let i = f1.oIdx + 1; i < f1.t.stops.length; i++) {
+            const hub1 = f1.t.stops[i];
+            if (matchStationStrict(hub1.name, destRaw)) continue;
+            toDest.forEach(f2 => {
+              if (f2.t.id === f1.t.id) return;
+              const hIdx2 = f2.t.stops.findIndex((s, idx) => idx < f2.dIdx && isSameStation(s.name, hub1.name));
+              if (hIdx2 === -1) return;
+              const hub2 = f2.t.stops[hIdx2];
+              const margin = Math.round(((hub2.depTs || hub2.ts) - hub1.ts) / 60);
+              if (margin < -15 || margin > 180) return;
 
-      // 2. Correspondances sans détour aberrant (max 1.35x la distance directe)
-      fromOrig.forEach(f1 => {
-        if (!matchWindow(f1.t, f1.oStop.ts, f1.t.stops[f1.t.stops.length - 1].ts)) return;
-        for (let i = f1.oIdx + 1; i < f1.t.stops.length; i++) {
-          const hub1 = f1.t.stops[i];
-          if (isSameStation(hub1.name, destRaw)) continue;
-          toDest.forEach(f2 => {
-            if (f2.t.id === f1.t.id) return;
-            const hIdx2 = f2.t.stops.findIndex((s, idx) => idx < f2.dIdx && isSameStation(s.name, hub1.name));
-            if (hIdx2 === -1) return;
-            const hub2 = f2.t.stops[hIdx2];
-            const margin = Math.round(((hub2.depTs || hub2.ts) - hub1.ts) / 60);
-            if (margin < -15 || margin > 180) return;
+              const directD = distKm(f1.oStop.lat, f1.oStop.lng, f2.dStop.lat, f2.dStop.lng);
+              const viaD = distKm(f1.oStop.lat, f1.oStop.lng, hub1.lat, hub1.lng) + distKm(hub1.lat, hub1.lng, f2.dStop.lat, f2.dStop.lng);
+              if (directD > 20 && viaD > directD * 1.35) return;
 
-            const directD = distKm(f1.oStop.lat, f1.oStop.lng, f2.dStop.lat, f2.dStop.lng);
-            const viaD = distKm(f1.oStop.lat, f1.oStop.lng, hub1.lat, hub1.lng) + distKm(hub1.lat, hub1.lng, f2.dStop.lat, f2.dStop.lng);
-            if (directD > 20 && viaD > directD * 1.35) return;
-
-            options.push({
-              type: "transfer", leg1Id: f1.t.id, leg2Id: f2.t.id, transferStation: hub1.name,
-              originName: f1.oStop.name, destName: f2.dStop.name,
-              depTime: f1.oStop.time, arrTime: f2.dStop.time, depTs: f1.oStop.ts, arrTs: f2.dStop.ts, marginMin: margin,
-              label: f1.t.id.replace("TGV-","") + "→" + f2.t.id.replace("TGV-",""),
-              sub: f1.oStop.time + "→" + f2.dStop.time + " via " + hub1.name,
-              delayMin: Math.max(f1.t.delayMin || 0, f2.t.delayMin || 0)
+              options.push({
+                type: "transfer", leg1Id: f1.t.id, leg2Id: f2.t.id, transferStation: hub1.name,
+                originName: displayStationName(f1.oStop.name), destName: displayStationName(f2.dStop.name),
+                depTime: f1.oStop.time, arrTime: f2.dStop.time, depTs: f1.oStop.ts, arrTs: f2.dStop.ts, marginMin: margin,
+                label: f1.t.id.replace("TGV-","") + "→" + f2.t.id.replace("TGV-",""),
+                sub: f1.oStop.time + "→" + f2.dStop.time + " via " + displayStationName(hub1.name),
+                delayMin: Math.max(f1.t.delayMin || 0, f2.t.delayMin || 0)
+              });
             });
-          });
-        }
-      });
+          }
+        });
+      }
 
-      const directs = options.filter(o => o.type === "direct");
-      const fastTransfers = options.filter(o => o.type === "transfer" && (o.arrTs - o.depTs) <= 18000);
-      const filtered = directs.length > 0 ? directs : fastTransfers.slice(0, 6);
-      filtered.sort((a, b) => a.depTs - b.depTs);
-      proposedOptions = filtered.slice(0, 8);
+      // Dédupliquer par leg1Id+leg2Id et trier par heure de départ
+      const seen = new Set();
+      const deduped = options.filter(o => {
+        const k = (o.leg1Id || "") + "|" + (o.leg2Id || "");
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      deduped.sort((a, b) => a.depTs - b.depTs);
+      proposedOptions = deduped.slice(0, 8);
       proposedOptions.forEach(o => {
         if (o.leg1Id) candidateTrainIds.add(o.leg1Id);
         if (o.leg2Id) candidateTrainIds.add(o.leg2Id);
@@ -1622,7 +1656,6 @@
       renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
       centerOnItinerary();
     }
-
     function openTrainCard(tid) {
       const idx = proposedOptions.findIndex(o => o.leg1Id === tid || o.leg2Id === tid);
       if (idx !== -1) { selectItineraryOption(idx); return; }
@@ -2080,37 +2113,52 @@
       const rHead = Math.max(0, Math.min(1, (nowSec - _tDepStart2) / _tSpan2));
       const headPx = rHead * totalPx;
 
-      const sampleAt = (dPx) => {
-        const d = Math.max(0, Math.min(totalPx, dPx));
+      // Échantillonne position + bearing lissé sur la polyline à une distance en pixels
+      const _pxAt = (d) => {
+        const dd = Math.max(0, Math.min(totalPx, d));
         let i = 0;
-        while (i < cumPx.length - 2 && cumPx[i + 1] < d) i++;
+        while (i < cumPx.length - 2 && cumPx[i + 1] < dd) i++;
         const p1 = pts[i], p2 = pts[i + 1] || p1;
         const span = (cumPx[i + 1] - cumPx[i]) || 1;
-        const f = Math.max(0, Math.min(1, (d - cumPx[i]) / span));
-        const x = p1.x + (p2.x - p1.x) * f;
-        const y = p1.y + (p2.y - p1.y) * f;
-        const ll = [seg[i][0] + (seg[i + 1][0] - seg[i][0]) * f, seg[i][1] + (seg[i + 1][1] - seg[i][1]) * f];
+        const f = Math.max(0, Math.min(1, (dd - cumPx[i]) / span));
+        return {
+          x: p1.x + (p2.x - p1.x) * f,
+          y: p1.y + (p2.y - p1.y) * f,
+          lat: seg[i][0] + ((seg[i + 1] || seg[i])[0] - seg[i][0]) * f,
+          lng: seg[i][1] + ((seg[i + 1] || seg[i])[1] - seg[i][1]) * f
+        };
+      };
+      const sampleAt = (dPx) => {
+        const pos = _pxAt(dPx);
+        // Bearing lissé : tangente sur un voisinage de ±lookPx pixels au lieu de 2 points adjacents
+        const lookPx = 8;
+        const pFwd = _pxAt(dPx + lookPx);
+        const pBwd = _pxAt(dPx - lookPx);
+        const dx = pFwd.x - pBwd.x, dy = pFwd.y - pBwd.y;
         let brg;
         if (isFallbackSeg) {
-          // Le segment est une ligne droite (A* a échoué) → chercher le bearing local du rail
-          const localBrg = getLocalRailScreenBearing(ll[0], ll[1]);
+          const localBrg = getLocalRailScreenBearing(pos.lat, pos.lng);
           if (localBrg !== null) {
-            // S'assurer que le bearing local est dans le même sens que la direction générale du voyage
-            const segBrg = Math.hypot(p2.x - p1.x, p2.y - p1.y) > 0.01
-              ? (Math.atan2(p2.x - p1.x, -(p2.y - p1.y)) * 180 / Math.PI + 360) % 360 : 0;
+            const segBrg = Math.hypot(dx, dy) > 0.01
+              ? (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360 : 0;
             const diff = ((localBrg - segBrg + 540) % 360) - 180;
             brg = Math.abs(diff) > 90 ? (localBrg + 180) % 360 : localBrg;
           } else {
-            brg = Math.hypot(p2.x - p1.x, p2.y - p1.y) > 0.01
-              ? (Math.atan2(p2.x - p1.x, -(p2.y - p1.y)) * 180 / Math.PI + 360) % 360
-              : (t.bearing || 0);
+            brg = Math.hypot(dx, dy) > 0.01
+              ? (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360 : null;
           }
         } else {
-          brg = Math.hypot(p2.x - p1.x, p2.y - p1.y) > 0.01
-            ? (Math.atan2(p2.x - p1.x, -(p2.y - p1.y)) * 180 / Math.PI + 360) % 360
-            : (t.bearing || 0);
+          brg = Math.hypot(dx, dy) > 0.01
+            ? (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360 : null;
         }
-        return { lat: ll[0], lng: ll[1], x, y, brg };
+        // Fallback : dernier bearing valide connu, puis bearing géographique converti
+        if (brg === null) {
+          brg = (window._lastValidBrg && window._lastValidBrg[t.id]) || 0;
+        } else {
+          window._lastValidBrg = window._lastValidBrg || {};
+          window._lastValidBrg[t.id] = brg;
+        }
+        return { lat: pos.lat, lng: pos.lng, x: pos.x, y: pos.y, brg };
       };
 
       const cars = [];
@@ -2224,12 +2272,19 @@
         });
       }
       if (tier === 1) {
-        const w = isActive ? 13 : 8;
-        const hLen = isActive ? 32 : 20;
-        const terStroke = (!isTGV && isDelayed && !isActive) ? ` stroke="#ef4444" stroke-width="1.5"` : "";
-        const bodySvg = isTGV
-          ? `<path d="M${w/2},1 C${w-1},4 ${w-0.5},7 ${w-0.5},10 L${w-0.5},${hLen-0.5} L0.5,${hLen-0.5} L0.5,10 C0.5,7 1,4 ${w/2},1 Z" fill="${color}"/><path d="M${w/2},4 C${w/2-1.5},6 ${w/2-2.5},8 ${w/2-3},10 L${w/2+3},10 C${w/2+2.5},8 ${w/2+1.5},6 ${w/2},4 Z" fill="#f8fafc" opacity="0.85"/>`
-          : `<rect x="0.5" y="0.5" width="${w-1}" height="${hLen-1}" rx="2" fill="${color}"${terStroke}/><rect x="${w*0.2}" y="2" width="${w*0.6}" height="${hLen*0.18}" rx="1.2" fill="#f8fafc" opacity="0.85"/>`;
+        const w = isActive ? 10 : 4.5;
+        const hLen = isActive ? 34 : 20;
+        const terStroke = (!isTGV && isDelayed && !isActive) ? ` stroke="#ef4444" stroke-width="1"` : "";
+        let bodySvg;
+        if (isTGV) {
+          const cx = w / 2, noseH = w * 0.5, wbH = w * 0.35;
+          const bodyTop = noseH, bodyBot = hLen - noseH;
+          bodySvg = `<path d="M${cx},0.5 C${w-0.8},${noseH*0.55} ${w-0.5},${noseH} ${w-0.5},${bodyTop} L${w-0.5},${bodyBot} C${w-0.5},${hLen-noseH} ${w-0.8},${hLen-noseH*0.55} ${cx},${hLen-0.5} C0.8,${hLen-noseH*0.55} 0.5,${hLen-noseH} 0.5,${bodyBot} L0.5,${bodyTop} C0.5,${noseH} 0.8,${noseH*0.55} ${cx},0.5 Z" fill="${color}"/>` +
+            `<path d="M${cx},${noseH*0.6} C${cx-w*0.18},${noseH*0.8} ${cx-w*0.25},${noseH} ${cx-w*0.28},${noseH+wbH} L${cx+w*0.28},${noseH+wbH} C${cx+w*0.25},${noseH} ${cx+w*0.18},${noseH*0.8} ${cx},${noseH*0.6} Z" fill="#f8fafc" opacity="0.85"/>` +
+            `<path d="M${cx},${hLen-noseH*0.6} C${cx-w*0.18},${hLen-noseH*0.8} ${cx-w*0.25},${hLen-noseH} ${cx-w*0.28},${hLen-noseH-wbH} L${cx+w*0.28},${hLen-noseH-wbH} C${cx+w*0.25},${hLen-noseH} ${cx+w*0.18},${hLen-noseH*0.8} ${cx},${hLen-noseH*0.6} Z" fill="#f8fafc" opacity="0.7"/>`;
+        } else {
+          bodySvg = `<rect x="0.5" y="0.5" width="${w-1}" height="${hLen-1}" rx="1.5" fill="${color}"${terStroke}/><rect x="${w*0.15}" y="1.5" width="${w*0.7}" height="${hLen*0.15}" rx="1" fill="#f8fafc" opacity="0.85"/>`;
+        }
         const box = isActive ? 64 : 44;
         return L.divIcon({
           className: "",
@@ -2240,12 +2295,22 @@
       }
 
       if (tier === 2) {
-        const w = isActive ? 15 : 10;
-        const hLen = isActive ? 46 : 28;
+        const w = isActive ? 14 : 7;
+        const hLen = isActive ? 48 : 30;
         const terStroke2 = (!isTGV && isDelayed && !isActive) ? ` stroke="#ef4444" stroke-width="1.5"` : "";
-        const bodySvg = isTGV
-          ? `<path d="M${w/2},1 C${w-1},4 ${w-0.5},8 ${w-0.5},12 L${w-0.5},${hLen-2} C${w-0.5},${hLen-0.5} ${w-1.5},${hLen} ${w/2},${hLen} C1.5,${hLen} 0.5,${hLen-0.5} 0.5,${hLen-2} L0.5,12 C0.5,8 1,4 ${w/2},1 Z" fill="${color}"/><path d="M${w/2},4.5 C${w/2-2},7 ${w/2-3},9.5 ${w/2-3.5},12 L${w/2+3.5},12 C${w/2+3},9.5 ${w/2+2},7 ${w/2},4.5 Z" fill="#f8fafc" opacity="0.85"/>`
-          : `<rect x="0.5" y="0.5" width="${w-1}" height="${hLen-1}" rx="3" fill="${color}"${terStroke2}/><rect x="${w*0.2}" y="2.5" width="${w*0.6}" height="${hLen*0.15}" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
+        let bodySvg;
+        if (isTGV) {
+          // TGV symétrique : nez pointu avant + arrière, pare-brises aux deux extrémités
+          const cx = w / 2, noseH = w * 0.45, wbH = w * 0.4, bodyTop = noseH, bodyBot = hLen - noseH;
+          const r = w * 0.08; // léger arrondi
+          bodySvg = `<path d="M${cx},${r} C${w-1.5},${noseH*0.6} ${w-0.5},${noseH} ${w-0.5},${bodyTop} L${w-0.5},${bodyBot} C${w-0.5},${hLen-noseH} ${w-1.5},${hLen-noseH*0.6} ${cx},${hLen-r} C1.5,${hLen-noseH*0.6} 0.5,${hLen-noseH} 0.5,${bodyBot} L0.5,${bodyTop} C0.5,${noseH} 1.5,${noseH*0.6} ${cx},${r} Z" fill="${color}"/>` +
+            // Pare-brise avant
+            `<path d="M${cx},${noseH*0.65} C${cx-w*0.22},${noseH*0.85} ${cx-w*0.3},${noseH} ${cx-w*0.32},${noseH+wbH} L${cx+w*0.32},${noseH+wbH} C${cx+w*0.3},${noseH} ${cx+w*0.22},${noseH*0.85} ${cx},${noseH*0.65} Z" fill="#f8fafc" opacity="0.85"/>` +
+            // Pare-brise arrière (symétrique)
+            `<path d="M${cx},${hLen-noseH*0.65} C${cx-w*0.22},${hLen-noseH*0.85} ${cx-w*0.3},${hLen-noseH} ${cx-w*0.32},${hLen-noseH-wbH} L${cx+w*0.32},${hLen-noseH-wbH} C${cx+w*0.3},${hLen-noseH} ${cx+w*0.22},${hLen-noseH*0.85} ${cx},${hLen-noseH*0.65} Z" fill="#f8fafc" opacity="0.7"/>`;
+        } else {
+          bodySvg = `<rect x="0.5" y="0.5" width="${w-1}" height="${hLen-1}" rx="3" fill="${color}"${terStroke2}/><rect x="${w*0.2}" y="2.5" width="${w*0.6}" height="${hLen*0.15}" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
+        }
         const box = isActive ? 76 : 52;
         return L.divIcon({
           className: "",
@@ -2408,12 +2473,12 @@
     // Flag : l'utilisateur est physiquement dans le train suivi
     // Activé par "Je suis dans le train" ou par une réponse Wi-Fi SNCF
     // Désactivé quand on ferme la carte ou on change de train via recherche
-    window._userIsOnTrain = false;
+    window._userIsOnTrain = false; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "none";
 
     setInterval(() => {
       if (!activeItinerary || !activeItinerary.leg1Id) {
         window._wifiTrainFix = null;
-        window._userIsOnTrain = false;
+        window._userIsOnTrain = false; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "none";
         return;
       }
       fetch("https://wifi.sncf/router/api/train/gps")
@@ -2421,7 +2486,7 @@
         .then(d => {
           if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
             // Wi-Fi SNCF a répondu → on est dans un train SNCF
-            window._userIsOnTrain = true;
+            window._userIsOnTrain = true; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "flex";
             window._timeOffsetSec = window._timeOffsetSec || {};
             window._wifiTrainFix = {
               lat: d.latitude,
@@ -2545,7 +2610,7 @@
         .then(r => r.ok ? r.json() : null)
         .then(d => {
           if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
-            window._userIsOnTrain = true; // Wi-Fi SNCF a répondu → on est dans le train
+            window._userIsOnTrain = true; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "flex"; // Wi-Fi SNCF a répondu → on est dans le train
             window._lastWifiSuccessMs = Date.now();
             window._wifiTrainFix = {
               lat: d.latitude,
@@ -2593,9 +2658,9 @@
         // Position ET bearing depuis la même source (anchorCar) pour garantir l'alignement
         const sLat = anchorCar ? anchorCar.lat : t.lat;
         const sLng = anchorCar ? anchorCar.lng : t.lng;
-        let brg = (anchorCar && typeof anchorCar.brg === "number") ? anchorCar.brg : 0;
-        // Fallback : si brg=0 et on a des stops, calculer le bearing écran depuis les stops
-        if ((!brg || brg === 0) && Array.isArray(t.stops) && t.stops.length >= 2) {
+        let brg = (anchorCar && typeof anchorCar.brg === "number") ? anchorCar.brg : -1;
+        // Fallback : seulement si aucun bearing valide (brg === -1), calculer depuis les stops
+        if (brg === -1 && Array.isArray(t.stops) && t.stops.length >= 2) {
           const idxStop = Math.max(0, t.stops.findIndex(s => s.ts > nowSec) - 1);
           const a = t.stops[idxStop], b = t.stops[Math.min(t.stops.length - 1, idxStop + 1)];
           if (a && b && (a.lat !== b.lat || a.lng !== b.lng)) {
@@ -2606,6 +2671,7 @@
             }
           }
         }
+        if (brg === -1) brg = 0;
         const tagText = isActive ? ((t.type || "TGV") + " " + (t.number || "") + (t.delayMin > 0 ? " +" + t.delayMin + "m" : "")) : "";
         const tagHtml = tagText ? `<div style="position:absolute;top:${tier >= 2 ? -32 : -22}px;left:28px;white-space:nowrap;background:rgba(15,23,42,0.95);border:1.5px solid ${color};color:#f8fafc;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.75);pointer-events:none;">${tagText}</div>` : "";
         const icon = buildTierTrainIcon({
@@ -2751,7 +2817,7 @@
         const res = await fetch(workerUrl + "?push=test", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ deviceToken: token, isSandbox: false })
+          body: JSON.stringify({ deviceToken: token, isSandbox: true })
         });
         const data = await res.json();
         if (res.ok && data.status === "ok") {
@@ -2759,7 +2825,7 @@
           fb.textContent = "✅ Notification envoyée ! Verrouille ton iPhone pour la voir.";
         } else {
           fb.style.color = "var(--red)";
-          fb.textContent = "Échec APNs (" + (data.apns ? data.apns.status : res.status) + ").";
+          const reason = (data && data.apns && (data.apns.reason || (data.apns.body && data.apns.body.reason))) || ""; fb.textContent = "Échec APNs (" + (data.apns ? data.apns.status : res.status) + (reason ? " · " + reason : "") + ").";
         }
       } catch (e) {
         fb.style.color = "var(--red)";
