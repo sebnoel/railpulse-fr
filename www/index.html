@@ -2388,7 +2388,9 @@
               if (d < dTrack) dTrack = d;
             }
           }
-          if (dTrack > (sharesStop ? 14 : 8)) return;
+          const refPos0 = tRef0 ? getTrainRailPosition(tRef0, nowSec0) : null;
+          const dRef0 = (refPos0 && isFinite(refPos0[0]) && isFinite(refPos0[1])) ? distKm(rawPos[0], rawPos[1], refPos0[0], refPos0[1]) : Infinity;
+          if (trackPts0.length > 0 && dTrack > (sharesStop ? 25 : 14) && dRef0 > 18) return;
           const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
           const slDelayed = (t.delayMin || 0) > 5;
           const color = isTGV ? (slDelayed ? "#ef4444" : "#10b981") : "#3b82f6";
@@ -2454,8 +2456,10 @@
         const lng = rawPos[1];
 
         const dTrack = distToTrackKm(lat, lng);
-        const maxKm = sharesStop ? 14 : 8;
-        if (dTrack > maxKm) return;
+        const refPos = tRef ? getTrainRailPosition(tRef, nowSec) : null;
+        const dRef = (refPos && isFinite(refPos[0]) && isFinite(refPos[1])) ? distKm(lat, lng, refPos[0], refPos[1]) : Infinity;
+        const maxKm = sharesStop ? 25 : 14;
+        if (trackPts.length > 0 && dTrack > maxKm && dRef > 18) return;
 
         // Convertir le bearing géographique rail → bearing ÉCRAN pour l'orientation SVG
         // rawPos[2] est le bearing précis le long du segment rail (calculé par getTrainRailPosition)
