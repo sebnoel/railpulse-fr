@@ -3016,19 +3016,25 @@
   
     window.ZOOM_TIERS = [
       { tier: 0, z: 5.5, label: "FR" },
-      { tier: 1, z: 8.5, label: "RÉG" },
+      { tier: 1, z: 9.2, label: "RÉG" },
       { tier: 2, z: 11,  label: "AGG" },
       { tier: 3, z: 14,  label: "GARE" }
     ];
     window.setZoomTier = function(tierIdx, e) {
       if (e) { e.stopPropagation(); e.preventDefault(); }
       if (typeof map === "undefined" || !map) return;
-      const spec = window.ZOOM_TIERS[tierIdx] || window.ZOOM_TIERS[0];
+      const idx = Number(tierIdx);
+      const spec = window.ZOOM_TIERS[idx] || window.ZOOM_TIERS[0];
       window._userMapLockUntil = 0;
       window._rpHardMapFreezeUntil = 0;
+      window._forcedZoomTier = spec.tier;
       map.setView(map.getCenter(), spec.z, { animate: true, _forceUser: true });
       window._lastTrainTier = spec.tier;
-      window.syncZoomTierButtons();
+      window.syncZoomTierButtons(spec.tier);
+      setTimeout(() => {
+        window._forcedZoomTier = null;
+        window.syncZoomTierButtons();
+      }, 450);
       if (Array.isArray(allTrains) && allTrains.length) renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
     };
     window.applyZoomSlider = function(val) {
@@ -3037,11 +3043,11 @@
       const idx = typeof getZoomTier === "function" ? getZoomTier(n) : 0;
       window.setZoomTier(idx);
     };
-    window.syncZoomTierButtons = function() {
+    window.syncZoomTierButtons = function(overrideTier) {
       const wrap = document.getElementById("zoom-slider-wrap");
       if (!wrap || typeof map === "undefined") return;
       const z = map.getZoom();
-      const curTier = typeof getZoomTier === "function" ? getZoomTier(z) : 0;
+      const curTier = (typeof overrideTier === "number") ? overrideTier : ((typeof window._forcedZoomTier === "number") ? window._forcedZoomTier : (typeof getZoomTier === "function" ? getZoomTier(z) : 0));
       wrap.querySelectorAll("[data-tier]").forEach(btn => {
         const active = Number(btn.getAttribute("data-tier")) === curTier;
         btn.style.background = active ? "#10b981" : "rgba(30, 41, 59, 0.92)";
