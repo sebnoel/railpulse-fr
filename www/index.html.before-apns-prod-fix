@@ -1,0 +1,3164 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>RailPulse FR</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: rgba(15, 23, 42, 0.95);
+      --border: rgba(148, 163, 184, 0.24);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --purple: #a855f7;
+      --safe-top: env(safe-area-inset-top, 20px);
+      --safe-bottom: env(safe-area-inset-bottom, 20px);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body, html {
+      height: 100%; width: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    }
+    #map { position: absolute; inset: 0; z-index: 1; background: #141923; }
+    .dark-osm-tiles { filter: invert(100%) hue-rotate(180deg) brightness(55%) contrast(85%) grayscale(80%); }
+
+    .top-bar {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 20;
+      padding: calc(var(--safe-top) + 6px) 12px 10px;
+      display: flex; flex-direction: column; gap: 8px;
+      background: linear-gradient(to bottom, rgba(11,17,32,0.98) 70%, rgba(11,17,32,0));
+      pointer-events: none;
+    }
+    .top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .brand {
+      pointer-events: auto; display: flex; align-items: center; gap: 7px;
+      background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      padding: 7px 12px; border-radius: 20px; border: 1px solid var(--border);
+      font-weight: 700; font-size: 12.5px;
+    }
+    .pulse-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(1.3); } }
+
+    .btn-icon {
+      pointer-events: auto; width: 34px; height: 34px; border-radius: 50%;
+      background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border); color: var(--text); font-size: 15px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+
+    /* Boîte de planification de trajet (Où / Quand) */
+    .top-bar.tracking .planner-card {
+      transform: translateY(-140%);
+      opacity: 0;
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      margin: 0;
+      border-width: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .planner-card {
+      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, max-height 0.4s ease, padding 0.4s ease;
+      pointer-events: auto; background: var(--card); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 18px; padding: 10px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.55); display: flex; flex-direction: column; gap: 7px;
+    }
+    .field-row { display: flex; align-items: center; gap: 6px; position: relative; }
+    .field-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .field-input {
+      flex: 1; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148,163,184,0.2);
+      border-radius: 11px; padding: 8px 11px; color: white; font-size: 13.5px; outline: none;
+    }
+    .field-input::placeholder { color: var(--muted); }
+    .gps-btn {
+      background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #93c5fd; border-radius: 10px; padding: 7px 9px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+
+    
+    .mode-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148,163,184,0.2);
+      border-radius: 11px; padding: 3px;
+    }
+    .mode-btn {
+      background: transparent; border: none; color: var(--muted);
+      padding: 6px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 700;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .mode-btn.active { background: var(--blue); color: white; }
+
+    .time-row { display: flex; gap: 6px; align-items: center; }
+    .time-input {
+      flex: 1; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148,163,184,0.2);
+      border-radius: 11px; padding: 7px 10px; color: white; font-size: 12.5px; color-scheme: dark;
+    }
+    .quick-chip {
+      background: rgba(148,163,184,0.14); border: 1px solid rgba(148,163,184,0.25);
+      color: var(--text); border-radius: 10px; padding: 7px 10px; font-size: 11.5px; font-weight: 600;
+      white-space: nowrap; cursor: pointer;
+    }
+    .search-cta {
+      background: var(--blue); border: none; color: white; border-radius: 11px;
+      padding: 8px 13px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Autocomplétion des gares & Liste des itinéraires proposés */
+    .dropdown-panel {
+      pointer-events: auto; background: #0f172a; border: 1px solid var(--border);
+      border-radius: 16px; max-height: 245px; overflow-y: auto; display: none;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.85);
+    }
+    .dropdown-panel.open { display: block; }
+    .option-item {
+      padding: 11px 13px; border-bottom: 1px solid rgba(148,163,184,0.14);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer;
+    }
+    .option-item:last-child { border-bottom: none; }
+    .option-title { font-size: 13.5px; font-weight: 700; }
+    .option-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+
+    /* Tiroir inférieur extensible */
+    .bottom-sheet {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 15;
+      padding: 12px 16px calc(var(--safe-bottom) + 12px);
+      background: var(--card); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border); border-radius: 24px 24px 0 0;
+      box-shadow: 0 -10px 30px rgba(0,0,0,0.6);
+      transition: max-height 0.3s ease;
+      max-height: 280px;
+      display: none; flex-direction: column;
+    }
+    .bottom-sheet.visible { display: flex !important; }
+    .bottom-sheet.expanded { max-height: 72vh; }
+    .sheet-drag-zone { cursor: pointer; padding-bottom: 6px; }
+    .sheet-handle {
+      width: 38px; height: 4px; background: rgba(255,255,255,0.28);
+      border-radius: 2px; margin: 0 auto 9px;
+    }
+    .train-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+    .train-title { font-size: 16.5px; font-weight: 700; }
+    .train-sub { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+    .badge { padding: 4px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+    .badge.ok { background: rgba(16, 185, 129, 0.2); color: var(--green); border: 1px solid rgba(16,185,129,0.4); }
+    .badge.warn { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid rgba(245,158,11,0.4); }
+    .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
+    .sheet-pin-btn {
+      position: relative;
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      background: rgba(148,163,184,0.16); border: 1px solid rgba(148,163,184,0.3);
+      color: var(--text); font-size: 13px; line-height: 1;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .sheet-pin-btn::after {
+      content: "";
+      position: absolute;
+      inset: -10px;
+    }
+    .sheet-pin-btn.pinned {
+      background: rgba(59,130,246,0.28); border-color: var(--blue);
+      box-shadow: 0 0 8px rgba(59,130,246,0.5);
+    }
+    .status-toast {
+      position: fixed; top: calc(var(--safe-top) + 12px); left: 16px; right: 16px; z-index: 60;
+      background: #991b1b; border: 1px solid #ef4444; color: #fef2f2;
+      border-radius: 14px; padding: 12px 14px; font-size: 13px; font-weight: 700;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.7); display: none; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .status-toast.show { display: flex; }
+    .sheet-close-btn {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      background: rgba(148,163,184,0.16); border: 1px solid rgba(148,163,184,0.3);
+      color: var(--text); font-size: 16px; line-height: 1;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+
+    .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 9px; }
+    .metric-box {
+      background: rgba(30, 41, 59, 0.75); border: 1px solid var(--border);
+      border-radius: 14px; padding: 8px 10px;
+    }
+    .metric-label { font-size: 10.5px; color: var(--muted); margin-bottom: 3px; }
+    .metric-val { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .alert-box {
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 14px; padding: 9px 12px; font-size: 12px; line-height: 1.35;
+      color: #fde68a; display: flex; gap: 9px; align-items: flex-start; margin-bottom: 6px;
+    }
+    .alert-box.safe {
+      background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); color: #a7f3d0;
+    }
+    .alert-box.official {
+      background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.45); color: #fecaca;
+    }
+
+    .stops-container {
+      overflow-y: auto; margin-top: 6px; padding-top: 8px;
+      border-top: 1px solid rgba(148,163,184,0.16); display: none;
+    }
+    .bottom-sheet.expanded .stops-container { display: block; }
+    .stop-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 4px; font-size: 13px; border-bottom: 1px solid rgba(148,163,184,0.08);
+    }
+    .stop-row.passed { opacity: 0.45; }
+    .stop-row.transfer { background: rgba(168, 85, 247, 0.16); border-radius: 8px; padding: 7px 8px; }
+    .stop-left { display: flex; align-items: center; gap: 10px; }
+    .stop-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--blue); }
+    .stop-row.passed .stop-dot { background: var(--muted); }
+    .stop-row.next .stop-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .stop-row.transfer .stop-dot { background: var(--purple); box-shadow: 0 0 8px var(--purple); }
+    .stop-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .train-marker-wrap { will-change: transform; z-index: 10; position: relative; display: flex; align-items: center; justify-content: center; }
+    .heading-arrow {
+      position: absolute; top: -6px; width: 0; height: 0;
+      border-left: 5px solid transparent; border-right: 5px solid transparent;
+      border-bottom: 7px solid white;
+    }
+    .train-marker {
+      display: flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: var(--blue); border: 2px solid white; color: white;
+      font-size: 9.5px; font-weight: 800; box-shadow: 0 2px 8px rgba(0,0,0,0.65);
+    }
+    .train-marker.ter { background: #0284c7; }
+    .train-marker.me { background: var(--green); width: 34px; height: 34px; font-size: 11px; box-shadow: 0 0 14px rgba(16,185,129,0.9); }
+    .train-marker.conn { background: var(--purple); width: 32px; height: 32px; font-size: 10px; box-shadow: 0 0 14px rgba(168,85,247,0.9); }
+    .train-marker.delayed { background: var(--red); }
+
+    .modal {
+      position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.75);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal.open { display: flex; }
+    .modal-card {
+      background: #1e293b; border: 1px solid var(--border); border-radius: 20px;
+      padding: 20px; width: 100%; max-width: 380px;
+    }
+    .modal-card h3 { font-size: 17px; margin-bottom: 10px; }
+    .modal-card label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .input-field {
+      width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--border);
+      background: #0f172a; color: white; font-size: 13px; margin-bottom: 14px;
+    }
+    .btn-row { display: flex; gap: 10px; }
+    .btn { flex: 1; padding: 12px; border-radius: 12px; border: none; font-weight: 600; font-size: 14px; cursor: pointer; }
+    .btn-primary { background: var(--blue); color: white; }
+    .btn-secondary { background: rgba(255,255,255,0.1); color: white; }
+  
+    .dropdown-panel { max-height: 210px; overflow-y: auto; }
+    .option-item { padding: 8px 11px !important; gap: 8px; }
+    .option-title { font-size: 12.5px !important; line-height: 1.25; }
+    .option-sub { font-size: 11px !important; line-height: 1.25; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 245px; }
+    .bottom-card { display: none; }
+    .bottom-card.visible { display: block; }
+
+  
+    .option-item { display: flex !important; align-items: center; justify-content: space-between; padding: 7px 10px !important; gap: 6px; }
+    .option-item > div { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; flex: 1; }
+    .option-title { font-size: 12px !important; font-weight: 700; flex-shrink: 0; }
+    .option-sub { font-size: 11px !important; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; margin: 0 !important; }
+
+  
+    .settings-group {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 13.5px;
+      color: var(--text);
+    }
+    .settings-row:last-child { border-bottom: none; }
+    .settings-row-stack {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 13.5px;
+    }
+    .settings-row-stack:last-child { border-bottom: none; }
+    .reminder-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 9px;
+    }
+    .ios-select {
+      flex: 1;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+      color-scheme: dark;
+    }
+    .ios-switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .ios-switch input { opacity: 0; width: 0; height: 0; }
+    .ios-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 28px;
+      transition: 0.2s;
+    }
+    .ios-slider:before {
+      position: absolute;
+      content: "";
+      height: 22px;
+      width: 22px;
+      left: 3px;
+      bottom: 3px;
+      background: white;
+      border-radius: 50%;
+      transition: 0.2s;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.35);
+    }
+    .ios-switch input:checked + .ios-slider { background: var(--green); }
+    .ios-switch input:checked + .ios-slider:before { transform: translateX(20px); }
+    .test-push-feedback {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 6px;
+      min-height: 16px;
+    }
+
+    .same-line-dot {
+      width: 28px;
+      height: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.96;
+      pointer-events: auto;
+      filter: drop-shadow(0 1px 3px rgba(0,0,0,0.85));
+    }
+    .low-zoom-train .train-car-2,
+    .low-zoom-train .tgv-car-back,
+    .low-zoom-train .coach-2 {
+      display: none !important;
+    }
+    #zoom-slider-wrap {
+      touch-action: none;
+      pointer-events: auto;
+      position: fixed;
+      right: 12px;
+      bottom: calc(var(--safe-bottom) + 16px); transition: bottom 0.25s ease;
+      z-index: 950;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+      padding: 6px 5px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+    .zoom-quick-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .zoom-quick-btn:active {
+      background: rgba(56, 189, 248, 0.35);
+    }
+    #zoom-range {
+      -webkit-appearance: none;
+      appearance: none;
+      writing-mode: vertical-lr;
+      direction: rtl;
+      width: 24px;
+      height: 110px;
+      background: transparent;
+      cursor: pointer;
+      margin: 2px 0;
+    }
+    #zoom-range::-webkit-slider-runnable-track {
+      width: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.45);
+    }
+    #zoom-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #10b981;
+      border: 2px solid #0f172a;
+      margin-left: -6px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="top-row">
+      <div class="brand">
+        <span class="pulse-dot" id="feed-dot"></span>
+        <span id="feed-status">RailPulse FR · Connexion...</span>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-icon" onclick="centerOnItinerary()" title="Centrer sur le trajet">🎯</button>
+        <button class="btn-icon" onclick="openSettings()" title="Paramètres">⚙️</button>
+      </div>
+    </div>
+
+    <div class="planner-card">
+      <div class="field-row">
+        <span class="field-dot" style="background: var(--green);"></span>
+        <input type="text" id="origin-input" class="field-input" placeholder="Gare de départ (ex: Saint-Malo)..." oninput="onStationTyping('origin')" onfocus="onStationTyping('origin')" />
+        <button class="gps-btn" onclick="detectNearestStation()" title="Gare la plus proche">📍 Ici</button>
+      </div>
+      <div class="field-row">
+        <span class="field-dot" style="background: var(--purple);"></span>
+        <input type="text" id="dest-input" class="field-input" placeholder="Destination (ex: Paris Montparnasse)..." oninput="onStationTyping('dest')" onfocus="onStationTyping('dest')" />
+      </div>
+      
+      <div class="mode-switch">
+        <button id="mode-running" class="mode-btn active" onclick="setSearchMode('running')">🚄 En circulation</button>
+        <button id="mode-upcoming" class="mode-btn" onclick="setSearchMode('upcoming')">🕒 À venir (aujourd’hui)</button>
+      </div>
+      <button id="im-on-train-btn" onclick="detectMyCurrentTrain()" style="width:100%; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.45); color:#a7f3d0; border-radius:11px; padding:8px 10px; font-size:12.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+        📍 Je suis dans le train
+      </button>
+      <div class="time-row" id="time-row" style="display:none !important;">
+        <input type="time" id="when-input" class="time-input" />
+        <button class="search-cta" onclick="findItineraries()">Voir</button>
+      </div>
+    </div>
+
+    <div class="dropdown-panel" id="dropdown-panel"></div>
+  </div>
+
+  <div id="status-toast" class="status-toast"><span id="status-toast-text"></span><button class="sheet-close-btn" onclick="this.parentElement.classList.remove('show')">×</button></div>
+  <div id="map"></div>
+
+  <div class="bottom-sheet" id="sheet" style="display:none;">
+    <div class="sheet-drag-zone" onclick="toggleSheet()">
+      <div class="sheet-handle"></div>
+      <div class="train-header">
+        <div>
+          <div class="train-title" id="ui-train-id">Choisissez un trajet ci-dessus</div>
+          <div class="train-sub" id="ui-route">Indiquez votre départ et votre destination pour voir les trains en direct</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <span class="badge ok" id="ui-status-badge">--</span>
+          <button id="pause-train-btn" onclick="toggleTrainPause(event)" title="Mettre en pause (train à l'arrêt)" style="background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-size:12px;cursor:pointer;display:none;align-items:center;justify-content:center;margin-right:6px;">⏸</button><button class="sheet-close-btn" onclick="closeTrainCard(event)" title="Fermer">×</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric-box">
+        <div class='metric-label' id='ui-next-stop-label'>Prochain arrêt</div>
+        <div class="metric-val" id="ui-next-stop">--</div>
+        <div id="ui-next-stop-in" style="font-size:10.5px; color:var(--green); font-weight:600; margin-top:2px;">--</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Arrivée finale</div>
+        <div class="metric-val" id="ui-eta">--:--</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Correspondance</div>
+        <div class="metric-val" id="ui-conn" style="color: var(--green);">--</div>
+      </div>
+    </div>
+
+    <div class="alert-box official" id="ui-official-box" style="display:none;">
+      <span>📢</span>
+      <div id="ui-official-text"></div>
+    </div>
+
+    <div class="alert-box safe" id="ui-risk-box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+      <span>✅</span>
+      <div id="ui-risk-text">Prêt à analyser votre itinéraire en temps réel.</div><span id="ui-fix-badge" style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(148,163,184,0.2);color:#cbd5e1;white-space:nowrap;flex-shrink:0;">⏱ Théorique</span></div>
+    </div>
+
+    <div class="stops-container" id="ui-stops-list"></div>
+  </div>
+
+  <div class="modal" id="settings-modal">
+    <div class="modal-card">
+      <h3>Paramètres</h3>
+
+      <div class="settings-group">
+        <div class="settings-row">
+          <span>Me notifier en cas de changement</span>
+          <label class="ios-switch">
+            <input type="checkbox" id="notify-changes" checked />
+            <span class="ios-slider"></span>
+          </label>
+        </div>
+
+        <div class="settings-row-stack">
+          <div style="font-size:13.5px;">Me rappeler</div>
+          <div class="reminder-controls" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:12.5px;opacity:0.85;">Avant le départ</span>
+            <select id="reminder-departure-min" class="ios-select">
+              <option value="0">Désactivé</option>
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+              <option value="45">45 min</option>
+              <option value="60" selected>1 h</option>
+              <option value="90">1 h 30</option>
+              <option value="120">2 h</option>
+            </select>
+          </div>
+          <div class="reminder-controls" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
+            <span style="font-size:12.5px;opacity:0.85;">Avant l'arrivée</span>
+            <select id="reminder-arrival-min" class="ios-select">
+              <option value="0">Désactivé</option>
+              <option value="5">5 min</option>
+              <option value="10" selected>10 min</option>
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <span>Marche min. en correspondance</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <input type="number" id="min-transfer-walk" class="input-field" min="2" max="45" value="6" style="width:68px; margin-bottom:0; padding:7px 9px; text-align:center;" />
+            <span style="font-size:12.5px; color:var(--muted);">min</span>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" style="width:100%; margin-bottom:4px;" onclick="testPushNotification()">🔔 Tester les notifications</button>
+      <div class="test-push-feedback" id="test-push-feedback"></div>
+
+      <button class="btn btn-secondary" style="width:100%; margin:8px 0 12px;" onclick="forceReloadCatalog()">🔄 Recharger les horaires du jour</button>
+
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="closeSettings()">Annuler</button>
+        <button class="btn btn-primary" onclick="saveSettings()">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_WORKER = "https://railpulse-worker.sebnoel.workers.dev";
+    // Bounds métropole serrés : Brest(-4.49) → Strasbourg(7.75), Perpignan(42.7) → Dunkerque(51.05)
+    const FRANCE_BOUNDS = [[42.5, -4.6], [51.1, 7.9]];
+    const initZoom = window.innerWidth < 500 ? 5.25 : 5.75; const map = L.map("map", { zoomControl: false, minZoom: 4.8, zoomSnap: 0.1, zoomDelta: 0.5, preferCanvas: false, renderer: L.svg({ padding: 1.5 }) }).setView([46.8, 2.2], initZoom);
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      className: 'dark-osm-tiles',
+      maxZoom: 18, keepBuffer: 10, updateWhenIdle: false, updateWhenZooming: false, updateInterval: 40, fadeAnimation: false }).addTo(map);
+
+    let rfnLines = [];
+    let railGraph = null;
+    const routePathCache = new Map();
+    map.createPane("highlightPane"); map.getPane("highlightPane").style.zIndex = 450;
+    map.createPane("hiPane"); map.getPane("hiPane").style.zIndex = 450;
+    // Renderer Canvas dédié aux polylines de trajet (beaucoup plus rapide que SVG pour des milliers de points)
+    const routeCanvasRenderer = L.canvas({ padding: 2.5, pane: "hiPane" });
+    const routeLayerGroup = L.layerGroup().addTo(map);
+    const sameLineLayer = L.layerGroup().addTo(map);
+
+    // Initialisation par défaut : aujourd'hui, prochaine heure pleine
+    function initDefaultTime() {
+      const now = new Date();
+      now.setMinutes(0, 0, 0);
+      now.setHours(now.getHours() + 1);
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      document.getElementById("when-input").value = hh + ":" + mm;
+    }
+    initDefaultTime();
+
+    function setTomorrow10() {
+      const tmr = new Date();
+      tmr.setDate(tmr.getDate() + 1);
+      tmr.setHours(10, 0, 0, 0);
+      const localIso = new Date(tmr.getTime() - tmr.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      document.getElementById('when-input').value = localIso;
+      findItineraries();
+    }
+
+    function buildRailGraph(features) {
+      const nodes = [];
+      const adj = [];
+      const grid = new Map();
+      const CELL = 0.002;
+
+      function getOrCreateNode(lng, lat) {
+        const gx = Math.floor(lng / CELL);
+        const gy = Math.floor(lat / CELL);
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const bucket = grid.get((gx + dx) + ',' + (gy + dy));
+            if (!bucket) continue;
+            for (let k = 0; k < bucket.length; k++) {
+              const id = bucket[k];
+              const n = nodes[id];
+              if (Math.abs(n[0] - lng) < 0.001 && Math.abs(n[1] - lat) < 0.001) return id;
+            }
+          }
+        }
+        const id = nodes.length;
+        nodes.push([lng, lat]);
+        adj.push([]);
+        const key = gx + ',' + gy;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(id);
+        return id;
+      }
+
+      function haversineKm(c1, c2) {
+        const dLat = (c2[1] - c1[1]) * 111.32;
+        const dLng = (c2[0] - c1[0]) * 111.32 * Math.cos(((c1[1] + c2[1]) * 0.5) * Math.PI / 180);
+        return Math.sqrt(dLat * dLat + dLng * dLng);
+      }
+
+      features.forEach(f => {
+        if (!f.geometry) return;
+        const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates]
+                    : (f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
+        const type = (f.properties && f.properties.type_ligne) || '';
+        const weightFactor = type.toLowerCase().includes('grande vitesse') ? 0.85 : 1.0;
+
+        lines.forEach(coords => {
+          if (!coords || coords.length < 2) return;
+          const step = 1;
+          let prevId = getOrCreateNode(coords[0][0], coords[0][1]);
+          for (let i = step; i < coords.length; i += step) {
+            const c = coords[i];
+            const currId = getOrCreateNode(c[0], c[1]);
+            if (currId !== prevId) {
+              const dist = haversineKm(nodes[prevId], nodes[currId]) * weightFactor;
+              adj[prevId].push({ to: currId, w: dist });
+              adj[currId].push({ to: prevId, w: dist });
+              prevId = currId;
+            }
+          }
+          const last = coords[coords.length - 1];
+          const lastId = getOrCreateNode(last[0], last[1]);
+          if (lastId !== prevId) {
+            const dist = haversineKm(nodes[prevId], nodes[lastId]) * weightFactor;
+            adj[prevId].push({ to: lastId, w: dist });
+            adj[lastId].push({ to: prevId, w: dist });
+          }
+        });
+      });
+
+      return { nodes, adj, haversineKm };
+    }
+
+    function findNearestGraphNode(lng, lat) {
+      if (!railGraph) return -1;
+      let bestId = -1;
+      let bestDist = Infinity;
+      const target = [lng, lat];
+      for (let i = 0; i < railGraph.nodes.length; i++) {
+        const n = railGraph.nodes[i];
+        if (Math.abs(n[0] - lng) > 0.25 || Math.abs(n[1] - lat) > 0.2) continue;
+        const d = railGraph.haversineKm(n, target);
+        if (d < bestDist) { bestDist = d; bestId = i; }
+      }
+      return bestDist < 15 ? bestId : -1;
+    }
+
+    function computeRailSegment(lat1, lng1, lat2, lng2) {
+      const cacheKey = lat1.toFixed(4) + ',' + lng1.toFixed(4) + '->' + lat2.toFixed(4) + ',' + lng2.toFixed(4);
+      if (routePathCache.has(cacheKey)) return routePathCache.get(cacheKey);
+
+      const fallback = [[lat1, lng1], [lat2, lng2]];
+      if (!railGraph) return fallback;
+
+      const startId = findNearestGraphNode(lng1, lat1);
+      const endId = findNearestGraphNode(lng2, lat2);
+      if (startId === -1 || endId === -1 || startId === endId) {
+        routePathCache.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      const nCount = railGraph.nodes.length;
+      const gScore = new Float32Array(nCount).fill(Infinity);
+      const cameFrom = new Int32Array(nCount).fill(-1);
+      const closed = new Uint8Array(nCount);
+
+      gScore[startId] = 0;
+      const open = [{ id: startId, f: railGraph.haversineKm(railGraph.nodes[startId], railGraph.nodes[endId]) }];
+      let iterations = 0;
+
+      while (open.length > 0 && iterations < 150000) {
+        iterations++;
+        let bestIdx = 0;
+        for (let i = 1; i < open.length; i++) {
+          if (open[i].f < open[bestIdx].f) bestIdx = i;
+        }
+        const current = open[bestIdx].id;
+        open[bestIdx] = open[open.length - 1];
+        open.pop();
+
+        if (current === endId) {
+          const directDist = railGraph.haversineKm(railGraph.nodes[startId], railGraph.nodes[endId]);
+          if (gScore[endId] > Math.max(25, directDist * 2.2)) { routePathCache.set(cacheKey, fallback); return fallback; }
+          const path = [];
+          let curr = endId;
+          while (curr !== -1) {
+            const c = railGraph.nodes[curr];
+            path.push([c[1], c[0]]);
+            curr = cameFrom[curr];
+          }
+          path.reverse();
+          routePathCache.set(cacheKey, path);
+          return path;
+        }
+
+        if (closed[current]) continue;
+        closed[current] = 1;
+
+        const neighbors = railGraph.adj[current];
+        for (let i = 0; i < neighbors.length; i++) {
+          const edge = neighbors[i];
+          if (closed[edge.to]) continue;
+          const tentativeG = gScore[current] + edge.w;
+          if (tentativeG < gScore[edge.to]) {
+            cameFrom[edge.to] = current;
+            gScore[edge.to] = tentativeG;
+            const h = railGraph.haversineKm(railGraph.nodes[edge.to], railGraph.nodes[endId]);
+            open.push({ id: edge.to, f: tentativeG + h });
+          }
+        }
+      }
+
+      routePathCache.set(cacheKey, fallback);
+      return fallback;
+    }
+
+    fetch('rfn.geojson')
+      .then(r => r.json())
+      .then(data => {
+        if (data && data.features && data.features.length > 0) {
+          rfnLines = data.features.filter(f => f.geometry && (f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString'));
+          railGraph = buildRailGraph(rfnLines);
+          if (allTrains.length > 0) restorePinnedTripOnLoad();
+          checkPinnedStatusChange(allTrains);
+          renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+          window.rfnLayer = L.geoJSON(data, {
+            pointToLayer: function(feature, latlng) {
+              const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
+              const m = L.circleMarker(latlng, { radius: 4, color: "#fff", weight: 1.5, fillColor: "#38bdf8", fillOpacity: hasRoute ? 0.9 : 0, opacity: hasRoute ? 0.9 : 0 });
+              m._isRfnPoint = true;
+              return m;
+            },
+            style: function(feature) {
+              const type = (feature.properties && feature.properties.type_ligne) || '';
+              const isLGV = type.toLowerCase().includes('grande vitesse');
+              return { color: isLGV ? '#f97316' : '#38bdf8', weight: isLGV ? 3 : 1.5, opacity: 0.72 };
+            }
+          }).addTo(map);
+          
+        }
+      })
+      .catch(() => {});
+
+    let allTrains = []; let fetchFails = 0;
+    let consecutiveFetchErrors = 0;
+
+    let staticScheduleTrains = [];
+    async function syncCatalogFromWorker() {
+      const workerUrl = localStorage.getItem('railpulse_worker_url') || DEFAULT_WORKER;
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const cachedDay = localStorage.getItem('railpulse_catalog_day');
+      const cachedData = localStorage.getItem('railpulse_catalog_json');
+
+      if (cachedDay === todayKey && cachedData) {
+        try {
+          const parsed = JSON.parse(cachedData);
+          if (Array.isArray(parsed.stations)) allStations = parsed.stations;
+          if (Array.isArray(parsed.schedule)) staticScheduleTrains = parsed.schedule;
+          return;
+        } catch (e) {}
+      }
+
+      try {
+        const res = await fetch(workerUrl + '?catalog=1');
+        const data = await res.json();
+        if (data && data.status === 'ok') {
+          if (Array.isArray(data.stations)) allStations = data.stations;
+          if (Array.isArray(data.schedule)) staticScheduleTrains = data.schedule;
+          localStorage.setItem('railpulse_catalog_day', todayKey);
+          localStorage.setItem('railpulse_catalog_json', JSON.stringify({
+            stations: allStations,
+            schedule: staticScheduleTrains
+          }));
+        }
+      } catch (e) {}
+    }
+    syncCatalogFromWorker();
+
+    let allStations = [];
+    let activeItinerary = null; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers(); if (typeof updateTopBarMode === "function") updateTopBarMode(); // { leg1Id, leg2Id, transferStation, originName, destName }
+    let proposedOptions = [];
+
+    let searchMode = 'running'; // 'running' | 'upcoming'
+    let candidateTrainIds = new Set();
+
+    function setSearchMode(mode) {
+      searchMode = mode;
+      document.getElementById('mode-running').classList.toggle('active', mode === 'running');
+      document.getElementById('mode-upcoming').classList.toggle('active', mode === 'upcoming');
+      const tr = document.getElementById('time-row');
+      if (tr) tr.style.display = 'none';
+      if (document.getElementById('origin-input').value.trim() && document.getElementById('dest-input').value.trim()) {
+        findItineraries();
+      }
+    }
+
+    function clearItineraryFocus() {
+      const bd = document.getElementById("bottom-drawer"); if (bd) bd.style.display = "none";
+      document.querySelector(".bottom-card")?.classList.remove("visible");
+      window._userIsOnTrain = false; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "none";
+      window._wifiTrainFix = null;
+      activeItinerary = null; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers(); if (typeof updateTopBarMode === "function") updateTopBarMode();
+      candidateTrainIds.clear();
+      routeLayerGroup.clearLayers();
+      if (typeof sameLineLayer !== "undefined") sameLineLayer.clearLayers();
+      document.getElementById('dropdown-panel').classList.remove('open');
+      const sh = document.getElementById('sheet'); if (sh) { sh.classList.add('visible'); sh.style.display = 'flex'; }
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6);
+    }
+
+    const markers = {};
+    let followTrain = false;
+    let isProgrammaticMove = false;
+    window._lastUserDragMs = 0;
+    window._userMapLockUntil = 0;
+    if (typeof map !== "undefined" && map && map.on) {
+      map.on("movestart zoomstart dragstart", () => {
+        window._userMapLockUntil = Date.now() + 15000; window._rpHardMapFreezeUntil = Date.now() + 15000;
+      });
+    }
+    map.on("dragstart", () => {
+      if (!isProgrammaticMove) window._lastUserDragMs = Date.now();
+    });
+    function smoothFocusOnTrain(trainId, zoomLevel) {
+      const tr = allTrains.find(t => t.id === trainId);
+      if (!tr || !tr.isRunning) return;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const cFoc = getExactCarsOnPolyline(tr, nowSec, 3, 24); const aFoc = cFoc[1] || cFoc[0]; const pos = [aFoc.lat, aFoc.lng, aFoc.brg];
+      isProgrammaticMove = true;
+      if (zoomLevel && map.getZoom() < zoomLevel) {
+        map.flyTo([pos[0], pos[1]], zoomLevel, { animate: true, duration: 1.4, easeLinearity: 0.25 });
+      } else {
+        map.panTo([pos[0], pos[1]], { animate: true, duration: 1.0, easeLinearity: 0.25 });
+      }
+      setTimeout(() => { isProgrammaticMove = false; }, 1500);
+    }
+
+    
+    function displayStationName(n) { return (n && n.toLowerCase().includes('vaugirard')) ? 'Paris-Montparnasse' : (n || ''); }
+    function getTrainRailPosition(t, nowSec) {
+      if (t && window._trainPausedPos && t.id === window._trainPausedPos.id) return window._trainPausedPos.pos;
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000) {
+        // Utiliser le fix GPS/Wi-Fi seulement si précision acceptable
+        // Wi-Fi SNCF (~15m) : toujours fiable
+        // GPS (< 100m) : fiable
+        // Cell/5G (100-500m) : accepté mais snappé sur le rail pour compenser l'imprécision
+        const fixAcc = window._wifiTrainFix.accuracy || 999;
+        if (fixAcc <= 500) {
+          const pFix = snapToRail(window._wifiTrainFix.lon, window._wifiTrainFix.lat);
+          // Calculer le bearing depuis le segment courant pour garder la bonne orientation
+          let fixBrg = 0;
+          if (t.stops && t.stops.length >= 2) {
+            let nIdx = t.stops.findIndex(s => s.ts > nowSec);
+            if (nIdx === -1) nIdx = t.stops.length - 1;
+            const stA = t.stops[Math.max(0, nIdx - 1)], stB = t.stops[nIdx];
+            if (stA && stB && (stA.lat !== stB.lat || stA.lng !== stB.lng)) {
+              const dLng = (stB.lng - stA.lng) * Math.PI / 180;
+              const la1 = stA.lat * Math.PI / 180, la2 = stB.lat * Math.PI / 180;
+              fixBrg = (Math.atan2(Math.sin(dLng)*Math.cos(la2), Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dLng))*180/Math.PI + 360) % 360;
+            }
+          }
+          return [pFix[0], pFix[1], Math.round(fixBrg)];
+        }
+      }
+      if (!t || !t.stops || t.stops.length < 2) return [t.lat, t.lng, 0];
+      if (!t.isRunning) {
+        const [lat0, lng0] = snapToRail(t.stops[0].lng, t.stops[0].lat);
+        const [lat1, lng1] = snapToRail(t.stops[1].lng, t.stops[1].lat);
+        const brg0 = (Math.atan2(Math.sin((lng1-lng0)*Math.PI/180)*Math.cos(lat1*Math.PI/180), Math.cos(lat0*Math.PI/180)*Math.sin(lat1*Math.PI/180)-Math.sin(lat0*Math.PI/180)*Math.cos(lat1*Math.PI/180)*Math.cos((lng1-lng0)*Math.PI/180))*180/Math.PI + 360) % 360;
+        return [lat0, lng0, Math.round(brg0)];
+      }
+      let nextIdx = t.stops.findIndex(s => s.ts > nowSec);
+      if (nextIdx === -1) nextIdx = t.stops.length - 1;
+      const stA = t.stops[Math.max(0, nextIdx - 1)], stB = t.stops[nextIdx];
+      // Si le train est en gare (fenêtre d arrêt : depTs si dispo, sinon 120s après l heure d arrivée stA.ts)
+      const dwellEnd = (stA && stA.depTs) ? stA.depTs : (stA ? stA.ts + 120 : 0);
+      const _manDep1 = window._manualDepartedMap && window._manualDepartedMap[t.id];
+      if (stA && nowSec >= stA.ts && nowSec < dwellEnd && nextIdx > 0 && !(_manDep1 && _manDep1.stopTs === stA.ts)) {
+        const pStay = snapToRail(stA.lng, stA.lat);
+        return [pStay[0], pStay[1], 0];
+      }
+      if (stB.ts <= stA.ts) {
+        const p = snapToRail(stA.lng, stA.lat);
+        return [p[0], p[1], 0];
+      }
+      const seg = computeRailSegment(stA.lat, stA.lng, stB.lat, stB.lng);
+      const _tDepStart1 = (_manDep1 && _manDep1.stopTs === stA.ts) ? _manDep1.forcedAtSec : stA.ts;
+      const _tSpan1 = Math.max(60, stB.ts - stA.ts);
+      const r = Math.max(0, Math.min(1, (nowSec - _tDepStart1) / _tSpan1));
+      const exactIdx = r * (seg.length - 1);
+      const idx = Math.min(seg.length - 1, Math.floor(exactIdx));
+      const frac = exactIdx - idx;
+      const aPt = seg[idx];
+      const bPt = seg[Math.min(seg.length - 1, idx + 1)] || aPt;
+      const p1 = [aPt[0] + (bPt[0] - aPt[0]) * frac, aPt[1] + (bPt[1] - aPt[1]) * frac];
+      const p2 = bPt;
+      let brg = 0;
+      if (p1 && p2 && (p1[0] !== p2[0] || p1[1] !== p2[1])) {
+        const dLng = (p2[1] - p1[1]) * Math.PI / 180;
+        const lat1 = p1[0] * Math.PI / 180, lat2 = p2[0] * Math.PI / 180;
+        brg = (Math.atan2(Math.sin(dLng)*Math.cos(lat2), Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLng))*180/Math.PI + 360) % 360;
+      }
+      return [p1[0], p1[1], Math.round(brg)];
+    }
+
+    
+    
+    window.apnsDeviceToken = localStorage.getItem("railpulse_apns_token") || null;
+
+    async function initNativePush() {
+      const cap = window.Capacitor;
+      if (!cap || !cap.Plugins || !cap.Plugins.PushNotifications) return;
+      const PN = cap.Plugins.PushNotifications;
+      try {
+        // 1. Toujours attacher les listeners AVANT register()
+        await PN.addListener("registration", (token) => {
+          console.log("[PUSH] token reçu:", token && token.value);
+          if (token && token.value) {
+            window.apnsDeviceToken = token.value;
+            localStorage.setItem("railpulse_apns_token", token.value);
+            // Si un train est déjà épinglé, on l enregistre tout de suite
+            const p = getPinnedTrip();
+            if (p && p.itinerary) syncPinToWorker(p.itinerary, true);
+          }
+        });
+        await PN.addListener("registrationError", (err) => {
+          console.log("[PUSH] registrationError:", JSON.stringify(err));
+        });
+
+        // 2. Ensuite demander la permission puis s enregistrer
+        const perm = await PN.requestPermissions();
+        console.log("[PUSH] permission:", JSON.stringify(perm));
+        if (perm.receive !== "granted") return;
+        await PN.register();
+      } catch (e) {
+        console.log("[PUSH] err init:", e);
+      }
+    }
+
+    async function syncPinToWorker(itinerary, shouldRegister) {
+      const token = window.apnsDeviceToken;
+      if (!token) return;
+      const workerUrl = localStorage.getItem("railpulse_worker_url") || DEFAULT_WORKER;
+      const endpoint = workerUrl + (shouldRegister ? "?push=register" : "?push=unregister");
+      const trainId = itinerary ? itinerary.leg1Id : "";
+      const trainNumber = (trainId.match(/(\d{4,6})/) || [])[1] || "";
+      try {
+        await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            deviceToken: token,
+            trainId,
+            trainNumber,
+            isSandbox: false
+          })
+        });
+      } catch (e) {}
+    }
+    setTimeout(() => { console.log("[PUSH] initNativePush()"); initNativePush(); }, 1500);
+
+    const PIN_KEY = "railpulse_pinned_trip_v1";
+
+    function getPinnedTrip() {
+      try {
+        const raw = localStorage.getItem(PIN_KEY);
+        if (!raw) return null;
+        const p = JSON.parse(raw);
+        const today = new Date().toISOString().slice(0, 10);
+        if (p.day !== today) { localStorage.removeItem(PIN_KEY); if (p.itinerary) syncPinToWorker(p.itinerary, false); return null; }
+        return p;
+      } catch (e) { return null; }
+    }
+
+    function updatePinBtn() {
+      const btn = document.getElementById("pin-btn");
+      if (!btn || !activeItinerary) return;
+      const p = getPinnedTrip();
+      const isPinned = p && p.itinerary && p.itinerary.leg1Id === activeItinerary.leg1Id && p.itinerary.leg2Id === activeItinerary.leg2Id;
+      btn.classList.toggle("pinned", Boolean(isPinned));
+    }
+
+    function showStatusToast(msg) {
+      const el = document.getElementById("status-toast");
+      const txt = document.getElementById("status-toast-text");
+      if (!el || !txt) return;
+      txt.textContent = msg;
+      el.classList.add("show");
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = 880; gain.gain.value = 0.1;
+        osc.start(); osc.stop(ctx.currentTime + 0.18);
+      } catch (e) {}
+    }
+
+    function togglePinTrain(e) {
+      if (e) e.stopPropagation();
+      if (!activeItinerary) return;
+      const existing = getPinnedTrip();
+      const same = existing && existing.itinerary.leg1Id === activeItinerary.leg1Id && existing.itinerary.leg2Id === activeItinerary.leg2Id;
+      if (same) {
+        localStorage.removeItem(PIN_KEY);
+      } else {
+        const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
+        localStorage.setItem(PIN_KEY, JSON.stringify({
+          day: new Date().toISOString().slice(0, 10),
+          itinerary: activeItinerary,
+          lastDelayMin: t1 ? (t1.delayMin || 0) : 0,
+          lastAlert: t1 ? (t1.officialAlert || "") : ""
+        }));
+      }
+      syncPinToWorker(activeItinerary, Boolean(getPinnedTrip()));
+      updatePinBtn();
+    }
+
+    function checkPinnedStatusChange(trains) {
+      const p = getPinnedTrip();
+      if (!p || !p.itinerary) return;
+      const t1 = trains.find(t => t.id === p.itinerary.leg1Id);
+      if (!t1) return;
+      const newDelay = t1.delayMin || 0;
+      const newAlert = t1.officialAlert || "";
+      if (newDelay !== p.lastDelayMin) {
+        showStatusToast(newDelay > 0
+          ? ("⚠️ " + t1.id + " : nouveau retard annoncé (+" + newDelay + " min)")
+          : ("✅ " + t1.id + " : de nouveau à l’heure"));
+        p.lastDelayMin = newDelay;
+        localStorage.setItem(PIN_KEY, JSON.stringify(p));
+      } else if (newAlert && newAlert !== p.lastAlert) {
+        showStatusToast("📢 " + t1.id + " : " + newAlert);
+        p.lastAlert = newAlert;
+        localStorage.setItem(PIN_KEY, JSON.stringify(p));
+      }
+    }
+
+    function restorePinnedTripOnLoad() {
+      const p = getPinnedTrip();
+      if (!p || !p.itinerary) return;
+      if (!activeItinerary) {
+        activeItinerary = p.itinerary; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
+        const sh = document.getElementById("sheet");
+        if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; } if (typeof updateTopBarMode === "function") updateTopBarMode();
+        updatePinBtn();
+        if (allTrains && allTrains.length > 0) {
+          analyzeActiveItinerary(allTrains);
+          const tPin = allTrains.find(t => t.id === activeItinerary.leg1Id);
+          if (tPin && tPin.isRunning) { followTrain = true; smoothFocusOnTrain(tPin.id, 10); } else { centerOnItinerary(); }
+        }
+      }
+    }
+
+    function closeTrainCard(e) {
+      if (e) e.stopPropagation();
+      followTrain = false;
+      window._userIsOnTrain = false; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "none";
+      window._wifiTrainFix = null;
+      activeItinerary = null; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
+      candidateTrainIds.clear();
+      proposedOptions = [];
+      // Désépingler pour éviter que refreshData() ne rouvre le train quelques secondes plus tard
+      const existingPin = getPinnedTrip();
+      if (existingPin) {
+        localStorage.removeItem(PIN_KEY);
+        if (existingPin.itinerary) syncPinToWorker(existingPin.itinerary, false);
+      }
+      routeLayerGroup.clearLayers();
+      const sh = document.getElementById("sheet");
+      if (sh) { sh.classList.remove("visible", "expanded"); sh.style.display = "none"; }
+      const panel = document.getElementById("dropdown-panel");
+      if (panel) panel.classList.remove("open");
+      if (typeof updateTopBarMode === "function") updateTopBarMode();
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      if (Date.now() > (window._userMapLockUntil || 0)) map.setView([47.5, 1.5], 6, { animate: true, duration: 0.8 });
+    }
+
+    function updateTopBarMode() {
+      if (window.rfnLayer) {
+        if (window.rfnLayer && !map.hasLayer(window.rfnLayer)) window.rfnLayer.addTo(map);
+      }
+      const tb = document.querySelector(".top-bar");
+      if (tb) tb.classList.toggle("tracking", Boolean(activeItinerary));
+      if (window.rfnLayer && typeof window.rfnLayer.setStyle === "function") {
+        window.rfnLayer.setStyle(function(feature) {
+          const type = (feature.properties && feature.properties.type_ligne) || "";
+          const isLGV = type.toLowerCase().includes("grande vitesse");
+          return {
+            color: isLGV ? "#f97316" : "#38bdf8",
+            weight: activeItinerary ? (isLGV ? 2 : 1) : (isLGV ? 3 : 1.5),
+            opacity: activeItinerary ? 0.25 : 0.72
+          };
+        });
+      }
+    }
+    function toggleSheet() {
+      document.getElementById('sheet').classList.toggle('expanded');
+    }
+
+    function snapToRail(lng, lat) {
+      if (!rfnLines || rfnLines.length === 0) return [lat, lng];
+      const pt = turf.point([lng, lat]);
+      let bestCoord = [lng, lat];
+      let minDist = Infinity;
+
+      for (let i = 0; i < rfnLines.length; i++) {
+        const geom = rfnLines[i].geometry;
+        const lines = geom.type === 'LineString' ? [geom.coordinates] : geom.coordinates;
+        for (let j = 0; j < lines.length; j++) {
+          const coords = lines[j];
+          if (!coords || coords.length < 2) continue;
+          const first = coords[0];
+          if (Math.abs(first[0] - lng) > 0.6 && Math.abs(coords[coords.length - 1][0] - lng) > 0.6) continue;
+          if (Math.abs(first[1] - lat) > 0.6 && Math.abs(coords[coords.length - 1][1] - lat) > 0.6) continue;
+
+          const snapped = turf.nearestPointOnLine(turf.lineString(coords), pt, { units: 'kilometers' });
+          if (snapped.properties.dist < minDist) {
+            minDist = snapped.properties.dist;
+            bestCoord = snapped.geometry.coordinates;
+          }
+        }
+      }
+      return minDist < 35 ? [bestCoord[1], bestCoord[0]] : [lat, lng];
+    }
+
+    
+    function detectMyCurrentTrain() {
+      const btn = document.getElementById("im-on-train-btn");
+      if (!allTrains || !allTrains.length) {
+        showStatusToast("Chargement des trains en cours, réessaie dans un instant.");
+        return;
+      }
+      const prevLabel = btn ? btn.innerHTML : "";
+      if (btn) btn.innerHTML = "📡 Recherche du train autour de vous...";
+
+      const selectTrainByCoords = (latitude, longitude, sourceLabel) => {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const nearby = [];
+        allTrains.forEach(t => {
+          if (!t.isRunning) return;
+          const p = getTrainRailPosition(t, nowSec);
+          const d = distKm(latitude, longitude, p[0], p[1]);
+          if (d <= 20) {
+            nearby.push({ t, d });
+          }
+        });
+        nearby.sort((a, b) => a.d - b.d);
+
+        if (nearby.length === 0) {
+          showStatusToast("Aucun train en circulation à moins de 20 km (" + sourceLabel + ").");
+          return;
+        }
+
+        // Alimenter proposedOptions pour que le clic sur un élément ouvre et épingle le bon train
+        proposedOptions = nearby.slice(0, 8).map(item => {
+          const t = item.t;
+          const orig = t.origin || (t.stops && t.stops[0] && t.stops[0].name) || "";
+          const dest = t.destination || (t.stops && t.stops[t.stops.length - 1] && t.stops[t.stops.length - 1].name) || "";
+          const kmLabel = item.d < 1 ? (Math.round(item.d * 1000) + " m") : (item.d.toFixed(1) + " km");
+          return {
+            type: "direct",
+            leg1Id: t.id,
+            leg2Id: null,
+            transferStation: null,
+            originName: orig,
+            destName: dest,
+            depTime: "",
+            arrTime: "",
+            depTs: 0,
+            marginMin: null,
+            label: t.id,
+            sub: orig + " → " + dest,
+            delayMin: t.delayMin || 0,
+            kmLabel: kmLabel
+          };
+        });
+
+        const panel = document.getElementById("dropdown-panel");
+        if (panel) {
+          panel.innerHTML = proposedOptions.map((opt, idx) => {
+            const bCls = opt.delayMin > 5 ? "warn" : "ok";
+            const distTxt = opt.kmLabel + (opt.delayMin > 0 ? " · +" + opt.delayMin + "m" : "");
+            return `<div class="option-item" onclick="pickNearbyTrain(${idx})"><div><div class="option-title">${opt.label}</div><div class="option-sub">${opt.sub}</div></div><span class="badge ${bCls}">${distTxt}</span></div>`;
+          }).join("");
+          panel.classList.add("open");
+        }
+      };
+
+      window.pickNearbyTrain = (idx) => {
+        const opt = proposedOptions[idx];
+        if (!opt) return;
+        const tr = allTrains.find(t => t.id === opt.leg1Id);
+        if (!tr) return;
+        // L'utilisateur a confirmé être dans le train → activer le recalage GPS
+        window._userIsOnTrain = true; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "flex";
+        activeItinerary = {
+          leg1Id: tr.id,
+          leg2Id: null,
+          transferStation: null,
+          originName: opt.originName,
+          destName: opt.destName
+        }; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
+        localStorage.setItem(PIN_KEY, JSON.stringify({
+          day: new Date().toISOString().slice(0, 10),
+          itinerary: activeItinerary,
+          lastDelayMin: tr.delayMin || 0,
+          lastAlert: tr.officialAlert || ""
+        }));
+        syncPinToWorker(activeItinerary, true);
+        const panel = document.getElementById("dropdown-panel");
+        if (panel) panel.classList.remove("open");
+        const sh = document.getElementById("sheet");
+        if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; }
+        if (typeof updateTopBarMode === "function") updateTopBarMode();
+        updatePinBtn();
+        renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+        followTrain = true;
+        smoothFocusOnTrain(tr.id, 10);
+      };
+
+      const runPhoneGeo = () => {
+        if (!navigator.geolocation) {
+          if (btn) btn.innerHTML = prevLabel;
+          showStatusToast("Géolocalisation indisponible sur cet appareil.");
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(pos => {
+          if (btn) btn.innerHTML = prevLabel;
+          selectTrainByCoords(pos.coords.latitude, pos.coords.longitude, "4G/GPS");
+        }, (err) => {
+          if (btn) btn.innerHTML = prevLabel;
+          const codeMap = { 1: "Permission refusée (Réglages iOS)", 2: "Position introuvable", 3: "Délai dépassé" };
+          showStatusToast("Localisation : " + (codeMap[err && err.code] || (err && err.message) || "erreur inconnue"));
+        }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+      };
+
+      // 1. Timeout strict de 1.5s sur le Wi-Fi SNCF pour ne jamais bloquer le fallback
+      let wifiDone = false;
+      const wifiTimer = setTimeout(() => {
+        if (!wifiDone) { wifiDone = true; runPhoneGeo(); }
+      }, 1500);
+
+      fetch("https://wifi.sncf/router/api/train/gps")
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (wifiDone) return;
+          wifiDone = true;
+          clearTimeout(wifiTimer);
+          if (d && d.latitude && d.longitude) {
+            if (btn) btn.innerHTML = prevLabel;
+            selectTrainByCoords(d.latitude, d.longitude, "Wi-Fi TGV");
+          } else {
+            runPhoneGeo();
+          }
+        })
+        .catch(() => {
+          if (wifiDone) return;
+          wifiDone = true;
+          clearTimeout(wifiTimer);
+          runPhoneGeo();
+        });
+    }
+    function detectNearestStation() {
+      if (!navigator.geolocation || allStations.length === 0) return;
+      navigator.geolocation.getCurrentPosition(pos => {
+        const { latitude, longitude } = pos.coords;
+        let best = null;
+        let minD = Infinity;
+        allStations.forEach(s => {
+          const d = Math.hypot(s.lat - latitude, s.lng - longitude);
+          if (d < minD) { minD = d; best = s; }
+        });
+        if (best) {
+          document.getElementById('origin-input').value = best.name;
+          if (document.getElementById('dest-input').value.trim()) findItineraries();
+        }
+      });
+    }
+
+    
+    const CITY_HUBS = [
+      { label: "Paris (Toutes gares)", city: "paris", keywords: ["paris montparnasse", "paris vaugirard", "paris gare de lyon", "paris bercy", "paris nord", "paris est", "paris st lazare", "paris austerlitz"] },
+      { label: "Lyon (Toutes gares)", city: "lyon", keywords: ["lyon part dieu", "lyon perrache", "lyon st exupery", "lyon vaise", "lyon jean mace"] },
+      { label: "Lille (Toutes gares)", city: "lille", keywords: ["lille flandres", "lille europe"] },
+      { label: "Marseille (Toutes gares)", city: "marseille", keywords: ["marseille st charles", "marseille blancarde"] },
+      { label: "Tours / St-Pierre-des-Corps", city: "tours", keywords: ["tours", "st pierre des corps"] },
+      { label: "Aix-en-Provence (Toutes gares)", city: "aix en provence", keywords: ["aix en provence"] },
+      { label: "Avignon (Toutes gares)", city: "avignon", keywords: ["avignon centre", "avignon tgv"] },
+      { label: "Valence (Toutes gares)", city: "valence", keywords: ["valence ville", "valence tgv"] },
+      { label: "Besançon (Toutes gares)", city: "besancon", keywords: ["besancon viotte", "besancon franche comte"] },
+      { label: "Nîmes (Toutes gares)", city: "nimes", keywords: ["nimes centre", "nimes pont du gard"] },
+      { label: "Montpellier (Toutes gares)", city: "montpellier", keywords: ["montpellier st roch", "montpellier sud de france"] },
+      { label: "Bordeaux (Toutes gares)", city: "bordeaux", keywords: ["bordeaux st jean", "bordeaux benauge"] }
+    ];
+
+    function normTxt(str) {
+      return (str || '')
+        .toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/pasteur|hall\s*1.*|1\s*et\s*2/g, '')
+        .replace(/[^a-z0-9]/g, ' ')
+        .replace(/\b(saint|st)\b/g, 'saint')
+        .replace(/\b(sainte|ste)\b/g, 'sainte')
+        .replace(/\bmt\b/g, 'mont')
+        .replace(/\bcdg\b/g, 'charles de gaulle')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function stationFuzzyMatch(stationName, rawQuery) {
+      const s = normTxt(stationName);
+      const q = normTxt(rawQuery);
+      if (!q) return false;
+      if (s.includes(q)) return true;
+      // Découpe la recherche en mots et vérifie que chaque mot matche un début de mot de la gare
+      const qTokens = q.split(' ').filter(Boolean);
+      const sTokens = s.split(' ').filter(Boolean);
+      return qTokens.every(qt =>
+        sTokens.some(st =>
+          st.startsWith(qt) ||
+          // Autorise "sa", "sai", "sain" -> "saint"/"sainte" (et "st"/"ste")
+          (qt === 'st' && (st === 'saint' || st === 'sainte')) ||
+          (qt === 'ste' && st === 'sainte') ||
+          (st === 'saint' && 'saint'.startsWith(qt)) ||
+          (st === 'sainte' && 'sainte'.startsWith(qt))
+        )
+      );
+    }
+
+    function isSameStation(stationName, userQuery) {
+      const s = normTxt(stationName);
+      const q = normTxt(userQuery);
+      if (!s || !q) return false;
+      if (q.includes('paris') && q.includes('toutes gares')) return s.includes('paris') || s.includes('montparnasse') || s.includes('vaugirard') || s.includes('gare de lyon') || s.includes('austerlitz') || s.includes('est') || s.includes('nord') || s.includes('lazare');
+      if (q.includes('lyon') && q.includes('toutes gares')) return s.includes('lyon');
+      if (q.includes('lille') && q.includes('toutes gares')) return s.includes('lille');
+      if (q.includes('marseille') && q.includes('toutes gares')) return s.includes('marseille');
+      if (q.includes('bordeaux') && q.includes('toutes gares')) return s.includes('bordeaux');
+      if (q.includes('montpellier') && q.includes('toutes gares')) return s.includes('montpellier');
+      if (q.includes('nimes') && q.includes('toutes gares')) return s.includes('nimes');
+      if (q.includes('avignon') && q.includes('toutes gares')) return s.includes('avignon');
+      if (q.includes('valence') && q.includes('toutes gares')) return s.includes('valence');
+      if ((q.includes('montparnasse') || q.includes('vaugirard')) && (s.includes('montparnasse') || s.includes('vaugirard'))) return true;
+      return s === q || s.includes(q) || q.includes(s);
+    }
+
+    function onStationTyping(field) {
+      const input = document.getElementById(field === 'origin' ? 'origin-input' : 'dest-input');
+      const q = (input.value || '')
+        .toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, ' ')
+        .replace(/\bsaint\b/g, 'st')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const panel = document.getElementById('dropdown-panel');
+      if (q.length < 2) {
+        panel.classList.remove('open');
+        return;
+      }
+
+      const hubs = typeof CITY_HUBS !== 'undefined' ? CITY_HUBS : [];
+      const hubMatches = hubs
+        .filter(h => h.city.includes(q) || q.includes(h.city))
+        .map(h => `
+          <div class="option-item" onclick="pickStation('${field}', '${h.label.replace(/'/g, "\\'")}')">
+            <div class="option-title">🏙️ ${h.label}</div>
+            <span class="badge warn">Toutes gares</span>
+          </div>
+        `);
+
+      // Construire la liste des gares depuis le catalogue KV OU directement depuis les trains en circulation
+      const stationPool = new Map(["Paris-Montparnasse","Paris-Gare-de-Lyon","Paris-Nord","Paris-Est","Paris-St-Lazare","Paris-Austerlitz","Massy-TGV","Marne-la-Vallée-Chessy","Aéroport-CDG2-TGV","Lyon-Part-Dieu","Lyon-Perrache","Lyon-St-Exupéry-TGV","Marseille-St-Charles","Aix-en-Provence-TGV","Avignon-TGV","Avignon-Centre","Toulon","Cannes","Antibes","Nice-Ville","Lille-Flandres","Lille-Europe","Arras","Amiens","Calais-Fréthun","Dunkerque","Valenciennes","Strasbourg","Metz-Ville","Nancy-Ville","Reims","Champagne-Ardenne-TGV","Mulhouse-Ville","Colmar","Belfort-Montbéliard-TGV","Besançon-Franche-Comté-TGV","Dijon-Ville","Rennes","St-Malo","Brest","Quimper","Vannes","Lorient","St-Brieuc","Nantes","Angers-St-Laud","Le Mans","Tours","St-Pierre-des-Corps","Bordeaux-St-Jean","Poitiers","La Rochelle-Ville","Angoulême","Bayonne","Biarritz","St-Jean-de-Luz-Ciboure","Hendaye","Pau","Tarbes","Toulouse-Matabiau","Montauban-Ville-Bourbon","Montpellier-St-Roch","Montpellier-Sud-de-France","Nîmes","Nîmes-Pont-du-Gard","Perpignan","Narbonne","Béziers","Carcassonne","Clermont-Ferrand","Limoges-Bénédictins","Orléans","Les Aubrais","Bourges","Vierzon-Ville","Nevers","Grenoble","Annecy","Chambéry-Challes-les-Eaux","Valence-TGV","Valence-Ville","St-Étienne-Châteaucreux","Rouen-Rive-Droite","Le Havre","Caen","Cherbourg"].map(n => [n, n]));
+      if (Array.isArray(allStations)) {
+        allStations.forEach(s => { if (s && s.n) stationPool.set(s.n, s.n); });
+      }
+      if (Array.isArray(allTrains)) {
+        allTrains.forEach(t => {
+          (t.stops || []).forEach(st => {
+            if (st && st.name) stationPool.set(st.name, st.name);
+          });
+        });
+      }
+
+      const norm = str => str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ' ').replace(/\bsaint\b/g, 'st').trim();
+      const stationMatches = Array.from(stationPool.values())
+        .filter(name => stationFuzzyMatch(name, input.value))
+        .sort((a, b) => (norm(b).startsWith(q) - norm(a).startsWith(q)) || (a.length - b.length))
+        .slice(0, 8)
+        .map(name => {
+          const disp = name.toLowerCase().includes('vaugirard') ? 'Paris-Montparnasse' : name;
+          return `
+            <div class="option-item" onclick="pickStation('${field}', '${disp.replace(/'/g, "\\'")}')">
+              <div class="option-title">🚉 ${disp}</div>
+              <span class="badge ok">Gare SNCF</span>
+            </div>
+          `;
+        });
+
+      const combined = [...hubMatches, ...stationMatches];
+      if (combined.length === 0) {
+        panel.classList.remove('open');
+        return;
+      }
+      panel.innerHTML = combined.join('');
+      panel.classList.add('open');
+    }
+
+    function pickStation(field, name) {
+      document.getElementById(field === 'origin' ? 'origin-input' : 'dest-input').value = name;
+      document.getElementById('dropdown-panel').classList.remove('open');
+      if (document.getElementById('origin-input').value.trim() && document.getElementById('dest-input').value.trim()) {
+        findItineraries();
+      }
+    }
+
+    // Recherche d'itinéraires directs et avec 1 correspondance autour de l'heure choisie
+    
+    function normStation(str) {
+      return (str || '')
+        .toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/pasteur|hall\s*1.*|vaugirard/g, '')
+        .replace(/[^a-z0-9]/g, ' ')
+        .replace(/\bsaint\b/g, 'st')
+        .replace(/\bsainte\b/g, 'ste')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    
+    function stationMatches(stationName, queryNorm) {
+      if (!stationName || !queryNorm) return false;
+      const sNorm = normStation(stationName);
+      if (sNorm.includes(queryNorm) || queryNorm.includes(sNorm)) return true;
+      // Si l'utilisateur a choisi "paris montparnasse", matcher aussi "montparnasse"
+      const tokens = queryNorm.split(' ').filter(w => w.length >= 4 && w !== 'paris' && w !== 'gare');
+      if (tokens.length > 0 && tokens.every(t => sNorm.includes(t))) return true;
+      return false;
+    }
+
+    function distKm(lat1, lng1, lat2, lng2) {
+      const dLat = (lat2 - lat1) * 111.32;
+      const dLng = (lng2 - lng1) * 111.32 * Math.cos(((lat1 + lat2) * 0.5) * Math.PI / 180);
+      return Math.sqrt(dLat * dLat + dLng * dLng);
+    }
+
+    function findItineraries() {
+      const origRaw = document.getElementById("origin-input").value.trim();
+      const destRaw = document.getElementById("dest-input").value.trim();
+      const whenVal = document.getElementById("when-input").value;
+      const panel = document.getElementById("dropdown-panel");
+      if (!origRaw || !destRaw) return;
+
+      activeItinerary = null; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers(); if (typeof updateTopBarMode === "function") updateTopBarMode();
+      candidateTrainIds = new Set();
+      routeLayerGroup.clearLayers();
+      const sh = document.getElementById("sheet");
+      if (sh) sh.classList.remove("visible", "expanded");
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      let targetTs = nowSec;
+      if (whenVal && whenVal.includes(":")) {
+        const [hh, mm] = whenVal.split(":").map(Number);
+        const targetDate = new Date();
+        targetDate.setHours(hh, mm, 0, 0);
+        if (hh < 4 && new Date().getHours() >= 4) targetDate.setDate(targetDate.getDate() + 1);
+        targetTs = Math.floor(targetDate.getTime() / 1000);
+      }
+      const minWalk = parseInt(localStorage.getItem("railpulse_min_walk") || "6", 10);
+      const isUpcoming = document.getElementById("mode-upcoming")?.classList.contains("active");
+
+      const isHubQuery = (q, city) => {
+        const n = normTxt(q);
+        return n.includes(city) && (n.includes("toutes gares") || n === city);
+      };
+
+      const matchStationStrict = (stationName, rawQuery) => {
+        if (!stationName || !rawQuery) return false;
+        const s = normTxt(stationName);
+        if (isHubQuery(rawQuery, "paris")) {
+          return /\bparis\b|montparnasse|vaugirard|gare de lyon|bercy|austerlitz|saint lazare|nord|est/.test(s);
+        }
+        if (isHubQuery(rawQuery, "lyon")) {
+          return /\blyon\b|part dieu|perrache|saint exupery/.test(s);
+        }
+        if (isHubQuery(rawQuery, "lille")) return /\blille\b/.test(s);
+        if (isHubQuery(rawQuery, "marseille")) return /\bmarseille\b/.test(s);
+        if (isHubQuery(rawQuery, "bordeaux")) return /\bbordeaux\b/.test(s);
+        if (isHubQuery(rawQuery, "montpellier")) return /\bmontpellier\b/.test(s);
+        if (isHubQuery(rawQuery, "nimes")) return /\bnimes\b/.test(s);
+        if (isHubQuery(rawQuery, "avignon")) return /\bavignon\b/.test(s);
+        if (isHubQuery(rawQuery, "valence")) return /\bvalence\b/.test(s);
+        return isSameStation(stationName, rawQuery);
+      };
+
+      const matchWindow = (t, depTs, arrTs) => isUpcoming
+        ? (depTs >= nowSec - 300 && depTs <= Math.max(targetTs + 10800, nowSec + 14400))
+        : (Boolean(t.isRunning) && (!arrTs || arrTs >= nowSec - 300));
+
+      const options = [];
+      // 1. Directs orientés (oIdx < dIdx)
+      allTrains.forEach(t => {
+        const stops = t.stops || [];
+        if (stops.length < 2) return;
+        const oIdx = stops.findIndex(s => matchStationStrict(s.name, origRaw));
+        if (oIdx === -1 || oIdx >= stops.length - 1) return;
+        const dIdx = stops.findIndex((s, i) => i > oIdx && matchStationStrict(s.name, destRaw));
+        if (dIdx === -1) return;
+        const oStop = stops[oIdx], dStop = stops[dIdx];
+        if (!matchWindow(t, oStop.ts, dStop.ts)) return;
+        options.push({
+          type: "direct", leg1Id: t.id, leg2Id: null, transferStation: null,
+          originName: displayStationName(oStop.name), destName: displayStationName(dStop.name),
+          depTime: oStop.time, arrTime: dStop.time, depTs: oStop.ts, marginMin: null,
+          label: t.id, sub: oStop.time + " → " + dStop.time + " (" + displayStationName(dStop.name) + ")",
+          delayMin: t.delayMin || 0
+        });
+      });
+
+      // 2. Correspondances orientées avec 1 changement
+      if (options.length === 0) {
+        const fromOrig = [];
+        const toDest = [];
+        allTrains.forEach(t => {
+          const stops = t.stops || [];
+          const oIdx = stops.findIndex(s => matchStationStrict(s.name, origRaw));
+          const dIdx = stops.findIndex(s => matchStationStrict(s.name, destRaw));
+          if (oIdx !== -1 && oIdx < stops.length - 1) fromOrig.push({ t, oIdx, oStop: stops[oIdx] });
+          if (dIdx > 0) toDest.push({ t, dIdx, dStop: stops[dIdx] });
+        });
+        fromOrig.forEach(f1 => {
+          if (!matchWindow(f1.t, f1.oStop.ts, f1.t.stops[f1.t.stops.length - 1].ts)) return;
+          for (let i = f1.oIdx + 1; i < f1.t.stops.length; i++) {
+            const hub1 = f1.t.stops[i];
+            if (matchStationStrict(hub1.name, destRaw)) continue;
+            toDest.forEach(f2 => {
+              if (f2.t.id === f1.t.id) return;
+              const hIdx2 = f2.t.stops.findIndex((s, idx) => idx < f2.dIdx && isSameStation(s.name, hub1.name));
+              if (hIdx2 === -1) return;
+              const hub2 = f2.t.stops[hIdx2];
+              const margin = Math.round(((hub2.depTs || hub2.ts) - hub1.ts) / 60);
+              if (margin < -15 || margin > 180) return;
+
+              const directD = distKm(f1.oStop.lat, f1.oStop.lng, f2.dStop.lat, f2.dStop.lng);
+              const viaD = distKm(f1.oStop.lat, f1.oStop.lng, hub1.lat, hub1.lng) + distKm(hub1.lat, hub1.lng, f2.dStop.lat, f2.dStop.lng);
+              if (directD > 20 && viaD > directD * 1.35) return;
+
+              options.push({
+                type: "transfer", leg1Id: f1.t.id, leg2Id: f2.t.id, transferStation: hub1.name,
+                originName: displayStationName(f1.oStop.name), destName: displayStationName(f2.dStop.name),
+                depTime: f1.oStop.time, arrTime: f2.dStop.time, depTs: f1.oStop.ts, arrTs: f2.dStop.ts, marginMin: margin,
+                label: f1.t.id.replace("TGV-","") + "→" + f2.t.id.replace("TGV-",""),
+                sub: f1.oStop.time + "→" + f2.dStop.time + " via " + displayStationName(hub1.name),
+                delayMin: Math.max(f1.t.delayMin || 0, f2.t.delayMin || 0)
+              });
+            });
+          }
+        });
+      }
+
+      // Dédupliquer par leg1Id+leg2Id et trier par heure de départ
+      const seen = new Set();
+      const deduped = options.filter(o => {
+        const k = (o.leg1Id || "") + "|" + (o.leg2Id || "");
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      deduped.sort((a, b) => a.depTs - b.depTs);
+      proposedOptions = deduped.slice(0, 8);
+      proposedOptions.forEach(o => {
+        if (o.leg1Id) candidateTrainIds.add(o.leg1Id);
+        if (o.leg2Id) candidateTrainIds.add(o.leg2Id);
+      });
+
+      if (proposedOptions.length === 0) {
+        panel.innerHTML = '<div class="option-item"><div class="option-title">Aucun train trouvé sur cet axe</div></div>';
+      } else {
+        panel.innerHTML = proposedOptions.map((opt, idx) => {
+          const bCls = opt.type === "transfer" ? (opt.marginMin >= minWalk + 4 ? "ok" : (opt.marginMin >= minWalk ? "warn" : "danger")) : (opt.delayMin > 5 ? "warn" : "ok");
+          const bTxt = opt.type === "transfer" ? ("Corresp. " + opt.marginMin + "m") : (opt.delayMin > 0 ? ("+" + opt.delayMin + "m") : "Direct");
+          return '<div class="option-item" onclick="selectItineraryOption(' + idx + ')"><div><div class="option-title">' + opt.label + '</div><div class="option-sub">' + opt.sub + '</div></div><span class="badge ' + bCls + '">' + bTxt + '</span></div>';
+        }).join("");
+      }
+      panel.classList.add("open");
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      centerOnItinerary();
+    }
+    function openTrainCard(tid) {
+      const idx = proposedOptions.findIndex(o => o.leg1Id === tid || o.leg2Id === tid);
+      if (idx !== -1) { selectItineraryOption(idx); return; }
+      const tr = allTrains.find(t => t.id === tid);
+      if (!tr) return;
+      activeItinerary = { leg1Id: tr.id, leg2Id: null, transferStation: null, originName: tr.origin, destName: tr.destination }; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
+      // Auto-pin
+      localStorage.setItem(PIN_KEY, JSON.stringify({ day: new Date().toISOString().slice(0, 10), itinerary: activeItinerary, lastDelayMin: tr.delayMin || 0, lastAlert: tr.officialAlert || "" }));
+      syncPinToWorker(activeItinerary, true);
+      document.getElementById("dropdown-panel").classList.remove("open");
+      const sh = document.getElementById("sheet");
+      if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; } if (typeof updateTopBarMode === "function") updateTopBarMode();
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      centerOnItinerary();
+    }
+
+    function selectItineraryOption(idx) {
+      const opt = proposedOptions[idx];
+      if (!opt) return;
+      activeItinerary = { leg1Id: opt.leg1Id, leg2Id: opt.leg2Id, transferStation: opt.transferStation, originName: opt.originName, destName: opt.destName }; if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
+      // Auto-pin
+      const _t1pin = allTrains.find(t => t.id === opt.leg1Id);
+      localStorage.setItem(PIN_KEY, JSON.stringify({ day: new Date().toISOString().slice(0, 10), itinerary: activeItinerary, lastDelayMin: _t1pin ? (_t1pin.delayMin || 0) : 0, lastAlert: _t1pin ? (_t1pin.officialAlert || "") : "" }));
+      syncPinToWorker(activeItinerary, true);
+      document.getElementById("dropdown-panel").classList.remove("open");
+      const sh = document.getElementById("sheet");
+      if (sh) { sh.classList.add("visible"); sh.style.display = "flex"; } if (typeof updateTopBarMode === "function") updateTopBarMode();
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      const tSel = allTrains.find(t => t.id === activeItinerary.leg1Id);
+      if (tSel && tSel.isRunning) {
+        followTrain = true;
+        smoothFocusOnTrain(tSel.id, 10);
+      } else {
+        followTrain = false;
+        centerOnItinerary();
+      }
+    }
+
+    
+    
+    
+    function fitFranceByCardinals(animate = false) {
+      if (typeof map === "undefined" || !map || typeof L === "undefined") return;
+      const topBar = document.querySelector(".top-bar");
+      const sheet = document.getElementById("sheet");
+      const topH = topBar ? topBar.getBoundingClientRect().bottom : 80;
+      const sheetH = (sheet && sheet.classList.contains("visible") && sheet.style.display !== "none") ? sheet.getBoundingClientRect().height : 0;
+      window._userMapLockUntil = 0;
+      window._rpHardMapFreezeUntil = 0;
+      isProgrammaticMove = true;
+      // Laisser la carte remplir l'écran entier, la top-bar est transparente/overlay
+      // On ne réserve qu'un petit espace pour ne pas couper le centre de la France
+      map.fitBounds(FRANCE_BOUNDS, {
+        paddingTopLeft: [0, Math.round(topH * 0.3)],
+        paddingBottomRight: [0, Math.round(sheetH * 0.3)],
+        animate: animate,
+        duration: animate ? 0.4 : 0,
+        _forceUser: true
+      });
+      setTimeout(() => { isProgrammaticMove = false; }, animate ? 450 : 80);
+    }
+
+    function centerOnItinerary() {
+      if (activeItinerary) {
+        const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
+        if (t1 && t1.isRunning) {
+          followTrain = true;
+          smoothFocusOnTrain(t1.id, 10);
+          return;
+        }
+      }
+      const pts = [];
+      const ids = activeItinerary ? [activeItinerary.leg1Id, activeItinerary.leg2Id].filter(Boolean) : Array.from(candidateTrainIds);
+      ids.forEach(id => {
+        const tr = allTrains.find(t => t.id === id);
+        if (tr && tr.stops) tr.stops.forEach(s => pts.push([s.lat, s.lng]));
+      });
+      if (pts.length >= 2) {
+        const dropOpen = document.getElementById("dropdown-panel").classList.contains("open");
+        const sheetOpen = document.getElementById("sheet")?.classList.contains("visible");
+        if (Date.now() > (window._userMapLockUntil || 0)) map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [25, dropOpen ? 360 : 220], paddingBottomRight: [25, sheetOpen ? 265 : 35], maxZoom: 10 });
+      }
+    }
+
+    function drawTrainPolyline(train, color, transferName) {
+      if (!train || !Array.isArray(train.stops) || train.stops.length < 2) return;
+      if (!map.getPane("hiPane")) { map.createPane("hiPane"); map.getPane("hiPane").style.zIndex = 650; }
+
+      // Fusionner tous les segments en deux polylines (passed / active) pour un seul draw call Canvas
+      const passedCoords = [];
+      const activeCoords = [];
+      for (let i = 0; i < train.stops.length - 1; i++) {
+        const a = train.stops[i], b = train.stops[i + 1];
+        const seg = computeRailSegment(a.lat, a.lng, b.lat, b.lng);
+        const passed = a.passed && b.passed;
+        const target = passed ? passedCoords : activeCoords;
+        seg.forEach(pt => target.push(pt));
+      }
+      if (passedCoords.length > 1) {
+        L.polyline(passedCoords, { renderer: routeCanvasRenderer, pane: "hiPane", color: "#94a3b8", weight: 4, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(routeLayerGroup);
+      }
+      if (activeCoords.length > 1) {
+        L.polyline(activeCoords, { renderer: routeCanvasRenderer, pane: "hiPane", color: color, weight: 6, opacity: 0.95, lineJoin: "round", lineCap: "round" }).addTo(routeLayerGroup);
+      }
+      train.stops.forEach((st, idx) => {
+        const isTr = transferName && isSameStation(st.name, transferName);
+        const isEnd = idx === 0 || idx === train.stops.length - 1;
+        (() => { const m = L.circleMarker([st.lat, st.lng], {
+          pane: "hiPane", radius: isTr ? 8 : (isEnd ? 6 : 4),
+          color: "#fff", weight: 2, fillColor: isTr ? "#a855f7" : color, fillOpacity: 1
+        }); m._isItineraryStop = true; return m; })().addTo(routeLayerGroup);
+      });
+    }
+
+    
+    
+    
+    
+    function purgeNonTrainDotsOutsideItinerary() {
+      const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
+      if (typeof map === "undefined" || !map || typeof map.eachLayer !== "function") return;
+      map.eachLayer(layer => {
+        if (!layer || typeof L === "undefined") return;
+        if (layer._isItineraryStop || layer._isTrainMarker) return;
+        if (layer instanceof L.CircleMarker || layer instanceof L.Circle) {
+          const el = layer.getElement ? layer.getElement() : null;
+          if (el) el.style.display = hasRoute ? "" : "none";
+          if (typeof layer.setStyle === "function") {
+            layer.setStyle({ opacity: hasRoute ? 0.9 : 0, fillOpacity: hasRoute ? 0.85 : 0 });
+          }
+        }
+      });
+    }
+
+    function syncRfnPointsToItinerary() {
+      if (typeof window.rfnLayer === "undefined" || !window.rfnLayer || typeof window.rfnLayer.eachLayer !== "function") return;
+      const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
+      window.rfnLayer.eachLayer(layer => {
+        if (layer && layer._isRfnPoint && typeof layer.setStyle === "function") {
+          layer.setStyle({ opacity: hasRoute ? 0.9 : 0, fillOpacity: hasRoute ? 0.9 : 0 });
+        }
+      });
+    }
+
+    function syncStationsToActiveItinerary() {
+      const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to || (Array.isArray(activeItinerary.stops) && activeItinerary.stops.length)));
+      const routeStopNames = new Set(
+        (activeItinerary && Array.isArray(activeItinerary.stops) ? activeItinerary.stops : [])
+          .map(s => String((s && (s.name || s.label || s)) || "").trim().toLowerCase())
+          .filter(Boolean)
+      );
+      if (typeof routeLayerGroup !== "undefined" && routeLayerGroup && typeof routeLayerGroup.eachLayer === "function") {
+        routeLayerGroup.eachLayer(layer => {
+          if (!layer || typeof L === "undefined" || !(layer instanceof L.CircleMarker)) return;
+          const tip = (typeof layer.getTooltip === "function" && layer.getTooltip()) ? String(layer.getTooltip().getContent() || "").trim().toLowerCase() : "";
+          const isRouteStation = hasRoute && (layer._isItineraryStop === true || (routeStopNames.size > 0 && tip && [...routeStopNames].some(n => tip.includes(n))));
+          const show = hasRoute && (routeStopNames.size === 0 ? layer._isItineraryStop !== false : isRouteStation);
+          const el = layer.getElement ? layer.getElement() : null;
+          if (el) el.style.display = show ? "" : "none";
+          if (typeof layer.setStyle === "function") {
+            layer.setStyle({ opacity: show ? 0.95 : 0, fillOpacity: show ? 0.9 : 0 });
+          }
+        });
+      }
+      if (typeof stationsLayer !== "undefined" && stationsLayer && typeof map !== "undefined" && map) {
+        if (hasRoute) {
+          const hasRouteStations = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to)); if (hasRouteStations && !map.hasLayer(stationsLayer)) stationsLayer.addTo(map); else if (!hasRouteStations && map.hasLayer(stationsLayer)) map.removeLayer(stationsLayer);
+        } else if (map.hasLayer(stationsLayer)) {
+          map.removeLayer(stationsLayer);
+        }
+      }
+    }
+
+    function clearRouteCircleMarkers() {
+      if (typeof routeLayerGroup === "undefined" || !routeLayerGroup || typeof routeLayerGroup.eachLayer !== "function") return;
+      const toRemove = [];
+      routeLayerGroup.eachLayer(layer => {
+        if (layer && typeof L !== "undefined" && layer instanceof L.CircleMarker) {
+          toRemove.push(layer);
+        }
+      });
+      toRemove.forEach(layer => routeLayerGroup.removeLayer(layer));
+    }
+
+    function analyzeActiveItinerary(trains) {
+      if (typeof syncStationsToActiveItinerary === "function") syncStationsToActiveItinerary(); if (typeof syncRfnPointsToItinerary === "function") syncRfnPointsToItinerary(); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      if (typeof clearRouteCircleMarkers === "function") clearRouteCircleMarkers();
+      if (!activeItinerary) {
+        routeLayerGroup.clearLayers();
+        window._drawnItineraryKey = null;
+        return;
+      }
+      const t1 = trains.find(t => t.id === activeItinerary.leg1Id);
+      if (!t1) return;
+      const t2 = activeItinerary.leg2Id ? trains.find(t => t.id === activeItinerary.leg2Id) : null;
+      const wantKey = t1.id + "|" + (t2 ? t2.id : "") + "|" + (map.getZoom && map.getZoom() >= 12 ? "hi" : "lo");
+      if (window._drawnItineraryKey !== wantKey) {
+        routeLayerGroup.clearLayers();
+        window._drawnItineraryKey = wantKey;
+        // (déjà dessiné uniquement si le trajet ou le seuil de zoom a changé)
+      }
+      const nextStopObj = (t1.stops || []).find(s => s.ts > Math.floor(Date.now() / 1000));
+      const lblEl = document.getElementById("ui-next-stop-label");
+      const valEl = document.getElementById("ui-next-stop");
+      const inEl = document.getElementById("ui-next-stop-in");
+      const nowSecUI = Math.floor(Date.now() / 1000);
+      const isStoppedUI = typeof window._isTrainStoppedAtStation === "function" && window._isTrainStoppedAtStation(t1, nowSecUI);
+
+      if (isStoppedUI && t1.stops && t1.stops.length >= 2) {
+        let nIdxUI = t1.stops.findIndex(s => s.ts > nowSecUI);
+        if (nIdxUI === -1) nIdxUI = t1.stops.length - 1;
+        const stCur = t1.stops[Math.max(0, nIdxUI - 1)];
+        const dwellEndUI = stCur && stCur.depTs ? stCur.depTs : (stCur ? stCur.ts + 120 : nowSecUI);
+        const remMin = Math.max(0, Math.ceil((dwellEndUI - nowSecUI) / 60));
+        if (lblEl) lblEl.textContent = "En gare";
+        if (valEl && stCur) valEl.textContent = displayStationName(stCur.name);
+        if (inEl) {
+          const depTxt = remMin > 0 ? ("Départ prévu dans " + remMin + " min") : "Départ imminent";
+          inEl.innerHTML = "<div style='display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;'><span>" + depTxt + "</span><button onclick='markTrainDepartedNow(event)' style='background:rgba(16,185,129,0.22);border:1px solid rgba(16,185,129,0.6);color:#a7f3d0;border-radius:8px;padding:2px 8px;font-size:10.5px;font-weight:700;cursor:pointer;'>Démarrer</button></div>";
+        }
+      } else {
+        if (lblEl) lblEl.textContent = "Prochain arrêt";
+        if (inEl) {
+          if (nextStopObj && nextStopObj.ts) {
+            const diffSec = nextStopObj.ts - nowSecUI;
+            const wifiOk = (window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000 && (window._wifiTrainFix.accuracy || 999) <= 500);
+            const distNext = wifiOk ? distKm(window._wifiTrainFix.lat, window._wifiTrainFix.lon, nextStopObj.lat, nextStopObj.lng) : Infinity;
+
+            const _arrRad = (window._wifiTrainFix && window._wifiTrainFix.source === "cell") ? 1.5 : 0.8;
+            if (distNext <= _arrRad) {
+              const earlyMin = Math.floor(diffSec / 60);
+              inEl.textContent = earlyMin >= 1 ? ("Arrivé (" + earlyMin + " min d'avance)") : "En gare";
+            } else if (diffSec > 0) {
+              const hh = String(Math.floor(diffSec / 3600)).padStart(2, "0");
+              const mm = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
+              inEl.textContent = "Dans " + hh + ":" + mm;
+            } else {
+              inEl.textContent = "À quai";
+            }
+          } else {
+            inEl.textContent = "";
+          }
+        }
+      }
+      
+
+      if (routeLayerGroup.getLayers().length === 0) {
+        drawTrainPolyline(t1, "#facc15", activeItinerary.transferStation);
+        if (t2) drawTrainPolyline(t2, "#a855f7", activeItinerary.transferStation);
+      }
+
+      const minWalk = parseInt(localStorage.getItem("railpulse_min_walk") || "6", 10);
+      const badge = document.getElementById("ui-status-badge");
+      const connEl = document.getElementById("ui-conn");
+      const riskBox = document.getElementById("ui-risk-box");
+      const riskText = document.getElementById("ui-risk-text");
+      const _depBtn = document.getElementById("departed-now-btn");
+      if (_depBtn) {
+        const _stopped = typeof window._isTrainStoppedAtStation === "function" && window._isTrainStoppedAtStation(t1, Math.floor(Date.now() / 1000));
+        _depBtn.style.display = _stopped ? "block" : "none";
+      }
+
+      if (t2 && activeItinerary.transferStation) {
+        const s1 = (t1.stops || []).find(s => isSameStation(s.name, activeItinerary.transferStation));
+        const s2 = (t2.stops || []).find(s => isSameStation(s.name, activeItinerary.transferStation));
+        const dStop = (t2.stops || []).find(s => isSameStation(s.name, activeItinerary.destName)) || t2.stops[t2.stops.length - 1];
+        document.getElementById("ui-train-id").textContent = t1.id + " → " + t2.id;
+        document.getElementById("ui-route").textContent = activeItinerary.originName + " → " + activeItinerary.transferStation + " → " + activeItinerary.destName;
+        if (!isStoppedUI) document.getElementById("ui-next-stop").textContent = t1.nextStop;
+        document.getElementById("ui-eta").textContent = dStop ? dStop.time : t2.eta;
+        if (s1 && s2) {
+          const m = Math.round(((s2.depTs || s2.ts) - s1.ts) / 60);
+          badge.className = m >= minWalk + 5 ? "badge ok" : (m >= minWalk ? "badge warn" : "badge danger");
+          badge.textContent = m >= minWalk ? "Corresp. OK" : "Risque raté";
+          connEl.style.color = m >= minWalk ? "var(--green)" : "var(--red)";
+          connEl.textContent = m + " min";
+          riskBox.className = m >= minWalk ? "alert-box safe" : "alert-box";
+          riskText.innerHTML = "Correspondance à <b>" + activeItinerary.transferStation + "</b> : " + s1.time + " → " + s2.time + " (<b>" + m + " min</b>).";
+        }
+      } else {
+        const dStop = (t1.stops || []).find(s => isSameStation(s.name, activeItinerary.destName)) || t1.stops[t1.stops.length - 1];
+        document.getElementById("ui-train-id").textContent = t1.id + " · Direct";
+        document.getElementById("ui-route").textContent = activeItinerary.originName + " → " + activeItinerary.destName;
+        if (!isStoppedUI) document.getElementById("ui-next-stop").textContent = t1.nextStop;
+        document.getElementById("ui-eta").textContent = dStop ? dStop.time : t1.eta;
+        connEl.style.color = "var(--green)"; connEl.textContent = "Direct";
+        badge.className = t1.delayMin > 5 ? "badge warn" : "badge ok";
+        badge.textContent = t1.delayMin > 0 ? ("+" + t1.delayMin + " min") : "À l’heure";
+        riskBox.className = t1.delayMin > 5 ? "alert-box" : "alert-box safe";
+        riskText.innerHTML = t1.delayMin > 0 ? ("Retard actuel de <b>+" + t1.delayMin + " min</b>.") : "Train en circulation, à l'heure.";
+      }
+
+      // Alerte officielle SNCF
+      const offBox = document.getElementById("ui-official-box");
+      const offText = document.getElementById("ui-official-text");
+      if (offBox && offText) {
+        const alert1 = t1.officialAlert || "";
+        const alert2 = t2 ? (t2.officialAlert || "") : "";
+        const alertMsg = [alert1, alert2].filter(Boolean).join(" — ");
+        if (alertMsg) { offText.textContent = alertMsg; offBox.style.display = "flex"; }
+        else { offBox.style.display = "none"; }
+      }
+
+      // Vitesse live (quand l'utilisateur est dans le train)
+      const wifiFix = window._wifiTrainFix;
+      const hasLiveSpeed = wifiFix && (Date.now() - wifiFix.ts) < 30000 && typeof wifiFix.speedKmh === "number" && wifiFix.speedKmh >= 0;
+      if (hasLiveSpeed && riskText) {
+        const speedTxt = " · " + Math.round(wifiFix.speedKmh) + " km/h";
+        riskText.innerHTML += "<b>" + speedTxt + "</b>";
+      }
+
+      // Liste des arrêts avec heure d'arrivée ET de départ si différentes
+      const listEl = document.getElementById("ui-stops-list");
+      const allS = [...(t1.stops || []).map(s => ({ ...s, tid: t1.id })), ...((t2 && t2.stops) ? t2.stops.map(s => ({ ...s, tid: t2.id })) : [])];
+      listEl.innerHTML = allS.map(st => {
+        const arrTime = st.time || "";
+        const depTime = st.depTs && st.depTs !== st.ts ? new Date(st.depTs * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
+        const timeStr = depTime && depTime !== arrTime ? (arrTime + " → " + depTime) : arrTime;
+        const delayStr = st.delayMin && st.delayMin > 0 ? ' <small style="color:#ef4444;">+' + st.delayMin + '</small>' : "";
+        return '<div class="stop-row' + (st.passed ? ' passed' : '') + '"><div class="stop-left"><span class="stop-dot"></span><span>' + st.name + ' <small>(' + st.tid + ')</small></span></div><span class="stop-time">' + timeStr + delayStr + '</span></div>';
+      }).join('');
+    }
+
+    /* Trouve le bearing écran LOCAL le long du rail le plus proche d'un point donné.
+       Utilise rfnLines (données GeoJSON brutes) pour trouver le segment le plus proche,
+       puis projette en coordonnées écran pour obtenir un bearing pixel-correct. */
+    function getLocalRailScreenBearing(lat, lng) {
+      if (!rfnLines || !rfnLines.length) return null;
+      let bestDist = Infinity, bestA = null, bestB = null;
+      for (let fi = 0; fi < rfnLines.length; fi++) {
+        const geom = rfnLines[fi].geometry;
+        const lines = geom.type === 'LineString' ? [geom.coordinates] : geom.coordinates;
+        for (let li = 0; li < lines.length; li++) {
+          const coords = lines[li];
+          if (!coords || coords.length < 2) continue;
+          // Filtre rapide par bounding box
+          const f0 = coords[0], fN = coords[coords.length - 1];
+          const minLng = Math.min(f0[0], fN[0]) - 0.15, maxLng = Math.max(f0[0], fN[0]) + 0.15;
+          const minLat = Math.min(f0[1], fN[1]) - 0.15, maxLat = Math.max(f0[1], fN[1]) + 0.15;
+          if (lng < minLng || lng > maxLng || lat < minLat || lat > maxLat) continue;
+          for (let ci = 0; ci < coords.length - 1; ci++) {
+            const a = coords[ci], b = coords[ci + 1];
+            // Distance approximative point→segment
+            const dx = b[0] - a[0], dy = b[1] - a[1];
+            const len2 = dx * dx + dy * dy;
+            const t = len2 > 0 ? Math.max(0, Math.min(1, ((lng - a[0]) * dx + (lat - a[1]) * dy) / len2)) : 0;
+            const px = a[0] + t * dx, py = a[1] + t * dy;
+            const d = Math.hypot(lng - px, lat - py);
+            if (d < bestDist) { bestDist = d; bestA = [a[1], a[0]]; bestB = [b[1], b[0]]; }
+          }
+        }
+      }
+      if (!bestA || bestDist > 0.03) return null; // ~3km, pas de rail proche
+      const pA = map.latLngToContainerPoint(bestA);
+      const pB = map.latLngToContainerPoint(bestB);
+      if (Math.hypot(pB.x - pA.x, pB.y - pA.y) < 0.5) return null;
+      return (Math.atan2(pB.x - pA.x, -(pB.y - pA.y)) * 180 / Math.PI + 360) % 360;
+    }
+
+    function getExactCarsOnPolyline(t, nowSec, carCount = 3, carPx = 24) {
+      if (t && activeItinerary && t.id === activeItinerary.leg1Id && window._wifiTrainFix && (Date.now() - window._wifiTrainFix.ts) < 30000 && (window._wifiTrainFix.accuracy || 999) <= 500) {
+        const pFix = snapToRail(window._wifiTrainFix.lon, window._wifiTrainFix.lat);
+        let fixBrg = null;
+        // 1. Calculer le cap à partir du segment actif stA -> stB autour de pFix
+        if (t.stops && t.stops.length >= 2) {
+          let nIdx = t.stops.findIndex(s => s.ts > nowSec);
+          if (nIdx === -1) nIdx = t.stops.length - 1;
+          const stA = t.stops[Math.max(0, nIdx - 1)], stB = t.stops[nIdx];
+          const seg = computeRailSegment(stA.lat, stA.lng, stB.lat, stB.lng);
+          if (seg && seg.length >= 2) {
+            let bestI = 0, bestD = Infinity;
+            for (let i = 0; i < seg.length; i++) {
+              const d = Math.hypot(seg[i][0] - pFix[0], seg[i][1] - pFix[1]);
+              if (d < bestD) { bestD = d; bestI = i; }
+            }
+            // Si pFix est à moins de 500m du segment, on prend l orientation exacte de ce segment
+            if (bestD < 0.005) {
+              const a = seg[Math.max(0, bestI - 1)];
+              const b = seg[Math.min(seg.length - 1, bestI + 1)];
+              if (a && b && (a[0] !== b[0] || a[1] !== b[1])) {
+                const pa = map.latLngToContainerPoint(a);
+                const pb = map.latLngToContainerPoint(b);
+                fixBrg = (Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * 180 / Math.PI + 360) % 360;
+              }
+            }
+          }
+        }
+        // 2. Fallback propre : dernier cap valide connu (évite de revenir à 0° / Nord en travers de la voie)
+        if (fixBrg === null) {
+          fixBrg = (window._lastValidBrg && window._lastValidBrg[t.id]) ? window._lastValidBrg[t.id] : (t.bearing || 90);
+        } else {
+          window._lastValidBrg = window._lastValidBrg || {};
+          window._lastValidBrg[t.id] = fixBrg;
+        }
+        return Array.from({ length: carCount }, () => ({ lat: pFix[0], lng: pFix[1], brg: Math.round(fixBrg) }));
+      }
+      if (!t || !t.stops || t.stops.length < 2) {
+        // _lastValidBrg est déjà un bearing écran ; t.bearing est géographique → convertir
+        let _fb = (window._lastValidBrg && window._lastValidBrg[t.id]) || 0;
+        if (!_fb && t.bearing) {
+          const _r = t.bearing * Math.PI / 180;
+          const _la = (t.lat || 46.5) * Math.PI / 180;
+          const _dLa = 0.005 * Math.cos(_r), _dLo = 0.005 * Math.sin(_r) / Math.cos(_la);
+          const _a = map.latLngToContainerPoint([t.lat, t.lng]);
+          const _b = map.latLngToContainerPoint([t.lat + _dLa, t.lng + _dLo]);
+          if (Math.hypot(_b.x - _a.x, _b.y - _a.y) > 0.5)
+            _fb = (Math.atan2(_b.x - _a.x, -(_b.y - _a.y)) * 180 / Math.PI + 360) % 360;
+        }
+        return [{ lat: t.lat, lng: t.lng, brg: Math.round(_fb) }];
+      }
+      if (!t.isRunning) {
+        const [lat0, lng0] = snapToRail(t.stops[0].lng, t.stops[0].lat);
+        const [lat1, lng1] = snapToRail(t.stops[1].lng, t.stops[1].lat);
+        const p0 = map.latLngToContainerPoint([lat0, lng0]);
+        const p1 = map.latLngToContainerPoint([lat1, lng1]);
+        const brg0 = (Math.atan2(p1.x - p0.x, -(p1.y - p0.y)) * 180 / Math.PI + 360) % 360;
+        return Array.from({ length: carCount }, () => ({ lat: lat0, lng: lng0, brg: brg0 }));
+      }
+      let nextIdx = t.stops.findIndex(s => s.ts > nowSec);
+      if (nextIdx === -1) nextIdx = t.stops.length - 1;
+      const stA = t.stops[Math.max(0, nextIdx - 1)], stB = t.stops[nextIdx];
+      const dwellEnd2 = (stA && stA.depTs) ? stA.depTs : (stA ? stA.ts + 120 : 0);
+      const _manDep2 = window._manualDepartedMap && window._manualDepartedMap[t.id];
+      if (stA && nowSec >= stA.ts && nowSec < dwellEnd2 && nextIdx > 0 && !(_manDep2 && _manDep2.stopTs === stA.ts)) {
+        const pStay2 = snapToRail(stA.lng, stA.lat);
+        // _lastValidBrg est déjà écran ; t.bearing est géographique → convertir si nécessaire
+        let _dwBrg = (window._lastValidBrg && window._lastValidBrg[t.id]) || 0;
+        if (!_dwBrg && t.bearing) {
+          const _r = t.bearing * Math.PI / 180;
+          const _la = pStay2[0] * Math.PI / 180;
+          const _dLa = 0.005 * Math.cos(_r), _dLo = 0.005 * Math.sin(_r) / Math.cos(_la);
+          const _a = map.latLngToContainerPoint([pStay2[0], pStay2[1]]);
+          const _b = map.latLngToContainerPoint([pStay2[0] + _dLa, pStay2[1] + _dLo]);
+          if (Math.hypot(_b.x - _a.x, _b.y - _a.y) > 0.5)
+            _dwBrg = (Math.atan2(_b.x - _a.x, -(_b.y - _a.y)) * 180 / Math.PI + 360) % 360;
+        }
+        return Array.from({ length: carCount }, () => ({ lat: pStay2[0], lng: pStay2[1], brg: Math.round(_dwBrg) }));
+      }
+      if (stB.ts <= stA.ts) {
+        const p = snapToRail(stA.lng, stA.lat);
+        return [{ lat: p[0], lng: p[1], brg: 0 }];
+      }
+      // Polyligne verte exacte du segment courant
+      const seg = computeRailSegment(stA.lat, stA.lng, stB.lat, stB.lng);
+      // Détecter si c'est un fallback ligne droite (seulement 2 points pour une longue distance)
+      const isFallbackSeg = seg.length <= 3 && distKm(stA.lat, stA.lng, stB.lat, stB.lng) > 5;
+      const pts = seg.map(ll => map.latLngToLayerPoint(ll));
+      const cumPx = [0];
+      for (let i = 1; i < pts.length; i++) {
+        cumPx.push(cumPx[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+      }
+      const totalPx = cumPx[cumPx.length - 1] || 1;
+      const _tDepStart2 = (_manDep2 && _manDep2.stopTs === stA.ts) ? _manDep2.forcedAtSec : stA.ts;
+      const _tSpan2 = Math.max(60, stB.ts - stA.ts);
+      const rHead = Math.max(0, Math.min(1, (nowSec - _tDepStart2) / _tSpan2));
+      const headPx = rHead * totalPx;
+
+      // Échantillonne position + bearing lissé sur la polyline à une distance en pixels
+      const _pxAt = (d) => {
+        const dd = Math.max(0, Math.min(totalPx, d));
+        let i = 0;
+        while (i < cumPx.length - 2 && cumPx[i + 1] < dd) i++;
+        const p1 = pts[i], p2 = pts[i + 1] || p1;
+        const span = (cumPx[i + 1] - cumPx[i]) || 1;
+        const f = Math.max(0, Math.min(1, (dd - cumPx[i]) / span));
+        return {
+          x: p1.x + (p2.x - p1.x) * f,
+          y: p1.y + (p2.y - p1.y) * f,
+          lat: seg[i][0] + ((seg[i + 1] || seg[i])[0] - seg[i][0]) * f,
+          lng: seg[i][1] + ((seg[i + 1] || seg[i])[1] - seg[i][1]) * f
+        };
+      };
+      const sampleAt = (dPx) => {
+        const pos = _pxAt(dPx);
+        // Bearing lissé : tangente sur un voisinage de ±lookPx pixels au lieu de 2 points adjacents
+        const lookPx = 8;
+        const pFwd = _pxAt(dPx + lookPx);
+        const pBwd = _pxAt(dPx - lookPx);
+        const dx = pFwd.x - pBwd.x, dy = pFwd.y - pBwd.y;
+        let brg;
+        if (isFallbackSeg) {
+          const localBrg = getLocalRailScreenBearing(pos.lat, pos.lng);
+          if (localBrg !== null) {
+            const segBrg = Math.hypot(dx, dy) > 0.01
+              ? (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360 : 0;
+            const diff = ((localBrg - segBrg + 540) % 360) - 180;
+            brg = Math.abs(diff) > 90 ? (localBrg + 180) % 360 : localBrg;
+          } else {
+            brg = Math.hypot(dx, dy) > 0.01
+              ? (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360 : null;
+          }
+        } else {
+          brg = Math.hypot(dx, dy) > 0.01
+            ? (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360 : null;
+        }
+        // Fallback : dernier bearing valide connu, puis bearing géographique converti
+        if (brg === null) {
+          brg = (window._lastValidBrg && window._lastValidBrg[t.id]) || 0;
+        } else {
+          window._lastValidBrg = window._lastValidBrg || {};
+          window._lastValidBrg[t.id] = brg;
+        }
+        return { lat: pos.lat, lng: pos.lng, x: pos.x, y: pos.y, brg };
+      };
+
+      const cars = [];
+      for (let c = 0; c < carCount; c++) {
+        cars.push(sampleAt(headPx - c * carPx));
+      }
+      return cars;
+    }
+    const getTrainCarPositions = getExactCarsOnPolyline;
+
+    
+    function buildArticulatedTrainSvg(isTGV, color, brgFront, brgMid, brgRear, scale, show3Cars, terDelayStroke) {
+      const s = scale || 1;
+      const w = 14, hCar = 26;
+      const jointY = hCar * 0.5 + 1.0;
+      const tds = terDelayStroke || "";
+
+      const rel = (a, b) => ((a - b + 540) % 360) - 180;
+      const dFront = Math.max(-65, Math.min(65, rel(brgFront, brgMid)));
+      const dRear = Math.max(-65, Math.min(65, rel(brgRear, brgMid)));
+
+      const frontShape = isTGV
+        ? `<path d="M0,-25 C4,-22 6,-18 6,-13 L6,0 L-6,0 L-6,-13 C-6,-18 -4,-22 0,-25 Z" fill="${color}"/><path d="M0,-21 C-2,-18 -3.5,-15.5 -4,-13 L4,-13 C3.5,-15.5 2,-18 0,-21 Z" fill="#f8fafc" opacity="0.85"/>`
+        : `<rect x="-6" y="-25" width="12" height="25" rx="3" fill="${color}"${tds}/><rect x="-4" y="-22" width="8" height="5" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
+
+      const midShape = `<rect x="-5.5" y="${-hCar/2}" width="11" height="${hCar}" rx="2" fill="${color}"${tds}/>`;
+
+      const rearShape = isTGV
+        ? `<path d="M0,25 C4,22 6,18 6,13 L6,0 L-6,0 L-6,13 C-6,18 -4,22 0,25 Z" fill="${color}"/><path d="M0,21 C-2,18 -3.5,15.5 -4,13 L4,13 C3.5,15.5 2,18 0,21 Z" fill="#f8fafc" opacity="0.85"/>`
+        : `<rect x="-6" y="0" width="12" height="25" rx="3" fill="${color}"${tds}/>`;
+
+      const inner = show3Cars
+        ? `<g transform="rotate(${brgMid}) scale(${s})">
+             ${midShape}
+             <g transform="translate(0, ${-jointY}) rotate(${dFront})">${frontShape}</g>
+             <g transform="translate(0, ${jointY}) rotate(${dRear})">${rearShape}</g>
+           </g>`
+        : `<g transform="rotate(${brgMid}) scale(${s})">
+             <g transform="translate(0, 12)">${frontShape}</g>
+           </g>`;
+
+      const box = 96;
+      return `<svg width="${box}" height="${box}" viewBox="${-box/2} ${-box/2} ${box} ${box}" overflow="visible" style="pointer-events:none;">${inner}</svg>`;
+    }
+
+    function buildCarSvg(role, isTGV, color, brg, isActive) {
+      const w = isActive ? 14 : 10;
+      const h = isActive ? 28 : 20;
+      let body = "";
+      if (isTGV) {
+        if (role === "front") {
+          body = `<path d="M7,1 C11,4 13,7 13,10 L13,26 L1,26 L1,10 C1,7 3,4 7,1 Z" fill="${color}"/><path d="M7,4 C5,6 3.5,8 3,10 L11,10 C10.5,8 9,6 7,4 Z" fill="#f8fafc" opacity="0.85"/>`;
+        } else if (role === "rear") {
+          body = `<path d="M7,27 C11,24 13,21 13,18 L13,2 L1,2 L1,18 C1,21 3,24 7,27 Z" fill="${color}"/><path d="M7,24 C5,22 3.5,20 3,18 L11,18 C10.5,20 9,22 7,24 Z" fill="#f8fafc" opacity="0.85"/>`;
+        } else {
+          body = `<rect x="1.5" y="1" width="11" height="26" rx="2" fill="${color}"/>`;
+        }
+      } else {
+        if (role === "front") {
+          body = `<rect x="1" y="1" width="12" height="25.5" rx="3" fill="${color}"/><rect x="3" y="3" width="8" height="4.5" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
+        } else if (role === "rear") {
+          body = `<rect x="1" y="1.5" width="12" height="25.5" rx="3" fill="${color}"/>`;
+        } else {
+          body = `<rect x="1.5" y="1" width="11" height="26" rx="3" fill="${color}"/>`;
+        }
+      }
+      return `<svg width="${w}" height="${h}" viewBox="0 0 14 28" overflow="visible" style="transform:rotate(${brg}deg);filter:drop-shadow(0 0 ${isActive ? 7 : 4}px ${color});">${body}</svg>`;
+    }
+
+    
+    
+    function getZoomTier(z) {
+      if (z < 9) return 0;
+      if (z < 10.5) return 1;
+      if (z < 12) return 2;
+      return 3;
+    }
+
+    function buildTierTrainIcon(opts) {
+      const { tier, isActive, isLeg2, isTGV, isDelayed, color, brg, tagHtml, cars, mapRef } = opts;
+      const strokeColor = (!isTGV && isDelayed && !isActive && !isLeg2) ? "#ef4444" : "rgba(255,255,255,0.92)";
+      const roleScale = isActive ? 1.25 : (isLeg2 ? 1.05 : 0.72);
+
+      if (tier === 0) {
+        if (!isTGV && !isActive) {
+          const dotR = isDelayed ? 3.5 : 3;
+          const dotBw = isDelayed ? 1.5 : 0.8;
+          const dotBox = dotR * 2 + 6;
+          return L.divIcon({
+            className: "",
+            html: `<div class="train-marker-wrap" style="width:${dotBox}px;height:${dotBox}px;"><svg width="${dotBox}" height="${dotBox}" viewBox="0 0 ${dotBox} ${dotBox}" overflow="visible"><circle cx="${dotBox/2}" cy="${dotBox/2}" r="${dotR}" fill="${color}" stroke="${strokeColor}" stroke-width="${dotBw}"/></svg></div>`,
+            iconSize: [dotBox, dotBox],
+            iconAnchor: [dotBox / 2, dotBox / 2]
+          });
+        }
+        const r = isActive ? 7.5 : 4.5;
+        const triH = isActive ? 8 : 5;
+        const triW = isActive ? 7 : 4.5;
+        const bw = isActive ? 2.2 : 1.4;
+        const cY = r * 0.45;
+        const halfW = Math.min(triW / 2, r * 0.92);
+        const contactY = cY - Math.sqrt(Math.max(0, r * r - halfW * halfW));
+        const tipY = contactY - triH;
+        const box = Math.ceil(r * 2 + triH) + 8;
+        const d = `M0,${tipY.toFixed(1)} L${halfW.toFixed(1)},${contactY.toFixed(1)} A${r},${r} 0 1,1 ${(-halfW).toFixed(1)},${contactY.toFixed(1)} Z`;
+        return L.divIcon({
+          className: "",
+          html: `<div class="train-marker-wrap" style="width:${box}px;height:${box}px;"><svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible"><g transform="translate(${box/2},${box/2}) rotate(${brg})"><path d="${d}" fill="${color}" stroke="rgba(255,255,255,0.92)" stroke-width="${bw}" stroke-linejoin="round"/></g></svg></div>`,
+          iconSize: [box, box],
+          iconAnchor: [box / 2, box / 2]
+        });
+      }
+      if (tier === 1) {
+        const w = isActive ? 10 : 4.5;
+        const hLen = isActive ? 34 : 20;
+        const terStroke = (!isTGV && isDelayed && !isActive) ? ` stroke="#ef4444" stroke-width="1"` : "";
+        let bodySvg;
+        if (isTGV) {
+          const cx = w / 2, noseH = w * 0.5, wbH = w * 0.35;
+          const bodyTop = noseH, bodyBot = hLen - noseH;
+          bodySvg = `<path d="M${cx},0.5 C${w-0.8},${noseH*0.55} ${w-0.5},${noseH} ${w-0.5},${bodyTop} L${w-0.5},${bodyBot} C${w-0.5},${hLen-noseH} ${w-0.8},${hLen-noseH*0.55} ${cx},${hLen-0.5} C0.8,${hLen-noseH*0.55} 0.5,${hLen-noseH} 0.5,${bodyBot} L0.5,${bodyTop} C0.5,${noseH} 0.8,${noseH*0.55} ${cx},0.5 Z" fill="${color}"/>` +
+            `<path d="M${cx},${noseH*0.6} C${cx-w*0.18},${noseH*0.8} ${cx-w*0.25},${noseH} ${cx-w*0.28},${noseH+wbH} L${cx+w*0.28},${noseH+wbH} C${cx+w*0.25},${noseH} ${cx+w*0.18},${noseH*0.8} ${cx},${noseH*0.6} Z" fill="#f8fafc" opacity="0.85"/>` +
+            `<path d="M${cx},${hLen-noseH*0.6} C${cx-w*0.18},${hLen-noseH*0.8} ${cx-w*0.25},${hLen-noseH} ${cx-w*0.28},${hLen-noseH-wbH} L${cx+w*0.28},${hLen-noseH-wbH} C${cx+w*0.25},${hLen-noseH} ${cx+w*0.18},${hLen-noseH*0.8} ${cx},${hLen-noseH*0.6} Z" fill="#f8fafc" opacity="0.7"/>`;
+        } else {
+          bodySvg = `<rect x="0.5" y="0.5" width="${w-1}" height="${hLen-1}" rx="1.5" fill="${color}"${terStroke}/><rect x="${w*0.15}" y="1.5" width="${w*0.7}" height="${hLen*0.15}" rx="1" fill="#f8fafc" opacity="0.85"/>`;
+        }
+        const box = isActive ? 64 : 44;
+        return L.divIcon({
+          className: "",
+          html: `<div class="train-marker-wrap" style="width:${box}px;height:${box}px;">${isActive ? tagHtml : ""}<svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible" style="${isActive ? `filter:drop-shadow(0 0 8px ${color}80);` : ""}"><g transform="translate(${box/2},${box/2}) rotate(${brg}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`,
+          iconSize: [box, box],
+          iconAnchor: [box / 2, box / 2]
+        });
+      }
+
+      if (tier === 2) {
+        const w = isActive ? 14 : 7;
+        const hLen = isActive ? 48 : 30;
+        const terStroke2 = (!isTGV && isDelayed && !isActive) ? ` stroke="#ef4444" stroke-width="1.5"` : "";
+        let bodySvg;
+        if (isTGV) {
+          // TGV symétrique : nez pointu avant + arrière, pare-brises aux deux extrémités
+          const cx = w / 2, noseH = w * 0.45, wbH = w * 0.4, bodyTop = noseH, bodyBot = hLen - noseH;
+          const r = w * 0.08; // léger arrondi
+          bodySvg = `<path d="M${cx},${r} C${w-1.5},${noseH*0.6} ${w-0.5},${noseH} ${w-0.5},${bodyTop} L${w-0.5},${bodyBot} C${w-0.5},${hLen-noseH} ${w-1.5},${hLen-noseH*0.6} ${cx},${hLen-r} C1.5,${hLen-noseH*0.6} 0.5,${hLen-noseH} 0.5,${bodyBot} L0.5,${bodyTop} C0.5,${noseH} 1.5,${noseH*0.6} ${cx},${r} Z" fill="${color}"/>` +
+            // Pare-brise avant
+            `<path d="M${cx},${noseH*0.65} C${cx-w*0.22},${noseH*0.85} ${cx-w*0.3},${noseH} ${cx-w*0.32},${noseH+wbH} L${cx+w*0.32},${noseH+wbH} C${cx+w*0.3},${noseH} ${cx+w*0.22},${noseH*0.85} ${cx},${noseH*0.65} Z" fill="#f8fafc" opacity="0.85"/>` +
+            // Pare-brise arrière (symétrique)
+            `<path d="M${cx},${hLen-noseH*0.65} C${cx-w*0.22},${hLen-noseH*0.85} ${cx-w*0.3},${hLen-noseH} ${cx-w*0.32},${hLen-noseH-wbH} L${cx+w*0.32},${hLen-noseH-wbH} C${cx+w*0.3},${hLen-noseH} ${cx+w*0.22},${hLen-noseH*0.85} ${cx},${hLen-noseH*0.65} Z" fill="#f8fafc" opacity="0.7"/>`;
+        } else {
+          bodySvg = `<rect x="0.5" y="0.5" width="${w-1}" height="${hLen-1}" rx="3" fill="${color}"${terStroke2}/><rect x="${w*0.2}" y="2.5" width="${w*0.6}" height="${hLen*0.15}" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
+        }
+        const box = isActive ? 76 : 52;
+        return L.divIcon({
+          className: "",
+          html: `<div class="train-marker-wrap" style="width:${box}px;height:${box}px;">${isActive ? tagHtml : ""}<svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible" style="${isActive ? `filter:drop-shadow(0 0 9px ${color}80);` : ""}"><g transform="translate(${box/2},${box/2}) rotate(${brg}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`,
+          iconSize: [box, box],
+          iconAnchor: [box / 2, box / 2]
+        });
+      }
+
+      const anchorCar = (cars && (cars[1] || cars[0])) || { lat: 0, lng: 0, brg };
+      const pMid = mapRef.latLngToContainerPoint([anchorCar.lat, anchorCar.lng]);
+      const pHead = mapRef.latLngToContainerPoint([(cars && cars[0] ? cars[0].lat : anchorCar.lat), (cars && cars[0] ? cars[0].lng : anchorCar.lng)]);
+      const pTail = mapRef.latLngToContainerPoint([(cars && cars[2] ? cars[2].lat : anchorCar.lat), (cars && cars[2] ? cars[2].lng : anchorCar.lng)]);
+      const toDeg = (a, b) => (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180 / Math.PI + 360) % 360;
+      const exactFrontBrg = Math.hypot(pHead.x - pMid.x, pHead.y - pMid.y) > 1 ? Math.round(toDeg(pMid, pHead)) : brg;
+      const exactRearBrg = Math.hypot(pMid.x - pTail.x, pMid.y - pTail.y) > 1 ? Math.round(toDeg(pTail, pMid)) : brg;
+      const _terDelayStr = (!isTGV && isDelayed && !isActive) ? ` stroke="#ef4444" stroke-width="1.5"` : "";
+      const svgHtml = buildArticulatedTrainSvg(
+        isTGV,
+        color,
+        exactFrontBrg,
+        brg,
+        exactRearBrg,
+        roleScale,
+        true,
+        _terDelayStr
+      );
+      return L.divIcon({
+        className: "",
+        html: `<div class="train-marker-wrap" style="width:96px;height:96px;">${isActive ? tagHtml : ""}${svgHtml}</div>`,
+        iconSize: [96, 96],
+        iconAnchor: [48, 48]
+      });
+    }
+
+    function renderSameLineTrains(trains) {
+      if (map && map._animatingZoom && window._sameLineCacheLayer) {
+        return;
+      }
+      if (typeof sameLineLayer === "undefined" || !sameLineLayer) return;
+      sameLineLayer.clearLayers();
+      if (typeof activeItinerary === "undefined" || !activeItinerary) return;
+      const zSame = typeof map !== "undefined" && map && typeof map.getZoom === "function" ? map.getZoom() : 10;
+      const tierSame = typeof getZoomTier === "function" ? getZoomTier(zSame) : (zSame < 9 ? 0 : (zSame < 10.5 ? 1 : (zSame < 12 ? 2 : 3)));
+      if (tierSame === 0) {
+        const activeIds0 = new Set([activeItinerary.leg1Id, activeItinerary.leg2Id].filter(Boolean));
+        const tRef0 = trains.find(t => t && t.id === activeItinerary.leg1Id);
+        const refStops0 = (tRef0 && Array.isArray(tRef0.stops)) ? tRef0.stops : [];
+        const refNames0 = new Set(refStops0.map(s => normStation(s.name)).filter(Boolean));
+        const nowSec0 = Math.floor(Date.now() / 1000);
+        const trackPts0 = [];
+        for (let i = 0; i < refStops0.length; i++) {
+          const s = refStops0[i];
+          if (s && isFinite(s.lat) && isFinite(s.lng)) trackPts0.push([s.lat, s.lng]);
+          if (i < refStops0.length - 1) {
+            const a = refStops0[i], b = refStops0[i + 1];
+            if (a && b && isFinite(a.lat) && isFinite(a.lng) && isFinite(b.lat) && isFinite(b.lng)) {
+              const seg = typeof computeRailSegment === "function" ? computeRailSegment(a.lat, a.lng, b.lat, b.lng) : [[a.lat, a.lng], [b.lat, b.lng]];
+              const step = Math.max(1, Math.floor(seg.length / 20));
+              for (let k = 0; k < seg.length; k += step) trackPts0.push(seg[k]);
+            }
+          }
+        }
+        trains.forEach(t => {
+          if (!t || !t.id || activeIds0.has(t.id) || !t.isRunning) return;
+          const stops = Array.isArray(t.stops) ? t.stops : [];
+          const sharesStop = stops.some(s => refNames0.has(normStation(s.name)));
+          const rawPos = getTrainRailPosition(t, nowSec0);
+          if (!rawPos || !isFinite(rawPos[0]) || !isFinite(rawPos[1])) return;
+          let dTrack = 0;
+          if (trackPts0.length) {
+            dTrack = Infinity;
+            for (let i = 0; i < trackPts0.length; i++) {
+              const d = distKm(rawPos[0], rawPos[1], trackPts0[i][0], trackPts0[i][1]);
+              if (d < dTrack) dTrack = d;
+            }
+          }
+          const refPos0 = tRef0 ? getTrainRailPosition(tRef0, nowSec0) : null;
+          const dRef0 = (refPos0 && isFinite(refPos0[0]) && isFinite(refPos0[1])) ? distKm(rawPos[0], rawPos[1], refPos0[0], refPos0[1]) : Infinity;
+          if (trackPts0.length > 0 && dTrack > (sharesStop ? 25 : 14) && dRef0 > 18) return;
+          const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
+          const slDelayed = (t.delayMin || 0) > 5;
+          const color = isTGV ? (slDelayed ? "#ef4444" : "#10b981") : "#3b82f6";
+          const labelDelay = (t.delayMin || 0) > 0 ? "+" + t.delayMin + " min" : "à l'heure";
+          L.circleMarker([rawPos[0], rawPos[1]], {
+            radius: isTGV ? 4 : 3.2,
+            color: "rgba(255,255,255,0.88)",
+            weight: 1,
+            fillColor: color,
+            fillOpacity: 0.92,
+            pane: "hiPane"
+          })
+            .bindTooltip(`${t.type || "TGV"} ${t.number || t.id} ${labelDelay}`, { direction: "top", offset: [0, -6] })
+            .addTo(sameLineLayer);
+        });
+        return;
+      }
+      if (!Array.isArray(trains) || !trains.length) return;
+
+      const activeIds = new Set([activeItinerary.leg1Id, activeItinerary.leg2Id].filter(Boolean));
+      const tRef = trains.find(t => t && t.id === activeItinerary.leg1Id);
+      const refStops = (tRef && Array.isArray(tRef.stops)) ? tRef.stops : [];
+      const refNames = new Set(refStops.map(s => normStation(s.name)).filter(Boolean));
+      const nowSec = Math.floor(Date.now() / 1000);
+      const nowMs = Date.now();
+
+      // Échantillonne le tracé de référence (arrêts + segments ferroviaires)
+      const trackPts = [];
+      for (let i = 0; i < refStops.length; i++) {
+        const s = refStops[i];
+        if (s && isFinite(s.lat) && isFinite(s.lng)) trackPts.push([s.lat, s.lng]);
+        if (i < refStops.length - 1) {
+          const a = refStops[i], b = refStops[i + 1];
+          if (a && b && isFinite(a.lat) && isFinite(a.lng) && isFinite(b.lat) && isFinite(b.lng)) {
+            const seg = typeof computeRailSegment === "function" ? computeRailSegment(a.lat, a.lng, b.lat, b.lng) : [[a.lat, a.lng], [b.lat, b.lng]];
+            const step = Math.max(1, Math.floor(seg.length / 25));
+            for (let k = 0; k < seg.length; k += step) trackPts.push(seg[k]);
+          }
+        }
+      }
+
+      const distToTrackKm = (lat, lng) => {
+        if (!trackPts.length) return 0;
+        let best = Infinity;
+        for (let i = 0; i < trackPts.length; i++) {
+          const p = trackPts[i];
+          const d = distKm(lat, lng, p[0], p[1]);
+          if (d < best) best = d;
+        }
+        return best;
+      };
+
+      trains.forEach(t => {
+        if (!t || !t.id || activeIds.has(t.id) || !t.isRunning) return;
+        const stops = Array.isArray(t.stops) ? t.stops : [];
+        const sharesStop = stops.some(s => refNames.has(normStation(s.name)));
+        // Utiliser getTrainRailPosition qui interpole déjà sur le bon segment rail
+        // (pas de snapToRail aveugle qui pourrait snapper sur une voie parallèle)
+        const rawPos = getTrainRailPosition(t, nowSec);
+        if (!rawPos || !isFinite(rawPos[0]) || !isFinite(rawPos[1])) return;
+
+        const lat = rawPos[0];
+        const lng = rawPos[1];
+
+        const dTrack = distToTrackKm(lat, lng);
+        const refPos = tRef ? getTrainRailPosition(tRef, nowSec) : null;
+        const dRef = (refPos && isFinite(refPos[0]) && isFinite(refPos[1])) ? distKm(lat, lng, refPos[0], refPos[1]) : Infinity;
+        const maxKm = sharesStop ? 25 : 14;
+        if (trackPts.length > 0 && dTrack > maxKm && dRef > 18) return;
+
+        // Convertir le bearing géographique rail → bearing ÉCRAN pour l'orientation SVG
+        // rawPos[2] est le bearing précis le long du segment rail (calculé par getTrainRailPosition)
+        // On projette un petit décalage dans cette direction pour obtenir l'angle en pixels écran
+        const geoBrg = typeof rawPos[2] === "number" && isFinite(rawPos[2]) ? rawPos[2] : (t.bearing || 0);
+        const brgRad = geoBrg * Math.PI / 180;
+        const dLat = 0.005 * Math.cos(brgRad);
+        const dLng = 0.005 * Math.sin(brgRad) / Math.cos(lat * Math.PI / 180);
+        const pA = map.latLngToContainerPoint([lat, lng]);
+        const pB = map.latLngToContainerPoint([lat + dLat, lng + dLng]);
+        let angle = 0;
+        if (Math.hypot(pB.x - pA.x, pB.y - pA.y) > 0.5) {
+          angle = (Math.atan2(pB.x - pA.x, -(pB.y - pA.y)) * 180 / Math.PI + 360) % 360;
+        }
+        const isTGV = String(t.type || t.id || "").toUpperCase().includes("TGV");
+        const slDelayed = (t.delayMin || 0) > 5;
+        const color = isTGV ? (slDelayed ? "#ef4444" : "#10b981") : "#3b82f6";
+        const w = tierSame === 1 ? 8 : (tierSame === 2 ? 9 : 11);
+        const hLen = tierSame === 1 ? 20 : (tierSame === 2 ? 26 : 32);
+        const noseH = tierSame === 1 ? 5 : 7;
+        const box = hLen + 14;
+        const bodySvg = isTGV
+          ? `<path d="M${w/2},1 C${w-0.8},4 ${w-0.8},9 ${w-0.8},14 L${w-0.8},${hLen-1} L0.8,${hLen-1} L0.8,14 C0.8,9 0.8,4 ${w/2},1 Z" fill="${color}"/><path d="M${w/2},3 C${w/2-1.5},5 2,${noseH-1} 2,${noseH} L${w-2},${noseH} C${w-2},${noseH-1} ${w/2+1.5},5 ${w/2},3 Z" fill="#f8fafc" opacity="0.85"/>`
+          : `<rect x="0.8" y="0.8" width="${w-1.6}" height="${hLen-1.6}" rx="3" fill="${color}"${(!isTGV && slDelayed) ? ' stroke="#ef4444" stroke-width="1.5"' : ""}/><rect x="2" y="2" width="${Math.max(2, w-4)}" height="${noseH}" rx="1.5" fill="#f8fafc" opacity="0.85"/>`;
+        const icon = L.divIcon({
+          className: "same-line-train",
+          iconSize: [box, box],
+          iconAnchor: [box / 2, box / 2],
+          html: `<div style="width:${box}px;height:${box}px;pointer-events:auto;"><svg width="${box}" height="${box}" viewBox="0 0 ${box} ${box}" overflow="visible"><g transform="translate(${box/2},${box/2}) rotate(${angle}) translate(${-w/2},${-hLen/2})">${bodySvg}</g></svg></div>`
+        });
+        const labelDelay = (t.delayMin || 0) > 0 ? "+" + t.delayMin + " min" : "à l'heure";
+        L.marker([lat, lng], { icon, zIndexOffset: 420 })
+          .bindTooltip(`${t.type || "TGV"} ${t.number || t.id} ${labelDelay}`, { direction: "top", offset: [0, -6] })
+          .addTo(sameLineLayer);
+      });
+    }
+    function smoothRouteCoords(coords, iterations) {
+      if (!Array.isArray(coords) || coords.length < 3) return coords;
+      let pts = coords;
+      const iters = iterations || 1;
+      for (let it = 0; it < iters; it++) {
+        const next = [pts[0]];
+        for (let i = 1; i < pts.length - 1; i++) {
+          const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+          if (!Array.isArray(p0) || !Array.isArray(p1) || !Array.isArray(p2)) continue;
+          const v1x = p1[0] - p0[0], v1y = p1[1] - p0[1];
+          const v2x = p2[0] - p1[0], v2y = p2[1] - p1[1];
+          const n1 = Math.hypot(v1x, v1y), n2 = Math.hypot(v2x, v2y);
+          if (n1 === 0 || n2 === 0) { next.push(p1); continue; }
+          const cosA = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (n1 * n2)));
+          const angleDeg = Math.acos(cosA) * 180 / Math.PI;
+          // Ligne droite (< 10°) : on garde le point brut sans subdiviser
+          if (angleDeg < 3) {
+            next.push(p1);
+          } else {
+            next.push([p0[0] * 0.25 + p1[0] * 0.75, p0[1] * 0.25 + p1[1] * 0.75]);
+            next.push([p1[0] * 0.75 + p2[0] * 0.25, p1[1] * 0.75 + p2[1] * 0.25]);
+          }
+        }
+        next.push(pts[pts.length - 1]);
+        pts = next;
+      }
+      return pts;
+    }
+
+    
+    window._wifiTrainFix = null;
+    // Flag : l'utilisateur est physiquement dans le train suivi
+    // Activé par "Je suis dans le train" ou par une réponse Wi-Fi SNCF
+    // Désactivé quand on ferme la carte ou on change de train via recherche
+    window._userIsOnTrain = false; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "none";
+
+    setInterval(() => {
+      if (!activeItinerary || !activeItinerary.leg1Id) {
+        window._wifiTrainFix = null;
+        window._userIsOnTrain = false; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "none";
+        return;
+      }
+      fetch("https://wifi.sncf/router/api/train/gps")
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
+            // Wi-Fi SNCF a répondu → on est dans un train SNCF
+            window._userIsOnTrain = true; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "flex";
+            window._timeOffsetSec = window._timeOffsetSec || {};
+            window._wifiTrainFix = {
+              lat: d.latitude,
+              lon: d.longitude,
+              speedKmh: typeof d.speed === "number" ? Math.round(d.speed * 3.6) : null,
+              ts: Date.now()
+            };
+          }
+        })
+        .catch(() => {
+          // Pas sur le Wi-Fi SNCF : on garde la position théorique
+        });
+    }, 5000);
+
+    
+    window._trainPausedPos = null;
+    window.toggleTrainPause = function(e) {
+      if (e) e.stopPropagation();
+      const btn = document.getElementById("pause-train-btn");
+      if (window._trainPausedPos) {
+        window._trainPausedPos = null;
+        if (btn) { btn.innerHTML = "⏸"; btn.title = "Mettre en pause (train à l'arrêt)"; }
+        showStatusToast("Reprise du suivi automatique.");
+      } else if (activeItinerary && activeItinerary.leg1Id) {
+        const tr = allTrains.find(t => t.id === activeItinerary.leg1Id);
+        if (tr) {
+          const p = getTrainRailPosition(tr, Math.floor(Date.now() / 1000));
+          window._trainPausedPos = { id: tr.id, pos: p };
+          if (btn) { btn.innerHTML = "▶"; btn.title = "Reprendre le suivi"; }
+          showStatusToast("Train figé à sa position actuelle.");
+        }
+      }
+      renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+    };
+
+    
+    window._lastWifiSuccessMs = 0;
+    window._geoWatchId = null;
+
+    function stopHybridPositionWatch() {
+      if (window._geoWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(window._geoWatchId);
+        window._geoWatchId = null;
+      }
+    }
+
+    function startHybridPositionWatch() {
+      if (!navigator.geolocation || window._geoWatchId !== null) return;
+      window._geoWatchId = navigator.geolocation.watchPosition(
+        pos => {
+          if (!activeItinerary || !activeItinerary.leg1Id || !pos || !pos.coords) return;
+          // GPS/Cell ne recale le train que si l'utilisateur est physiquement dedans
+          // (activé par "Je suis dans le train" ou par une réponse Wi-Fi SNCF)
+          if (!window._userIsOnTrain) return;
+          // Si le Wi-Fi SNCF répond bien (< 10s), on le garde prioritaire
+          if (Date.now() - window._lastWifiSuccessMs < 10000) return;
+          // On accepte GPS fin ou triangulation 4G/5G/Wi-Fi (précision <= 100 m)
+          if (pos.coords.accuracy && pos.coords.accuracy > 100) return;
+          window._wifiTrainFix = {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            speedKmh: typeof pos.coords.speed === "number" && pos.coords.speed >= 0 ? Math.round(pos.coords.speed * 3.6) : null,
+            accuracy: Math.round(pos.coords.accuracy || 0),
+            source: (pos.coords.accuracy || 999) <= 100 ? "gps" : "cell",
+            ts: Date.now()
+          };
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
+    }
+
+    // Watcher GPS démarré uniquement quand un trajet est suivi
+
+    // Sonde prioritaire Wi-Fi SNCF toutes les 4s (TGV / Intercités équipés)
+    
+    window._updateFixBadge = function() {
+      const b = document.getElementById("ui-fix-badge");
+      if (!b) return;
+      const fix = window._wifiTrainFix;
+      if (!fix || !fix.ts) {
+        b.textContent = "⏱ Théorique";
+        b.style.background = "rgba(148,163,184,0.2)";
+        b.style.color = "#cbd5e1";
+        return;
+      }
+      const ageSec = Math.max(0, Math.round((Date.now() - fix.ts) / 1000));
+      if (ageSec > 60) {
+        b.textContent = "⏱ Théorique (" + ageSec + "s)";
+        b.style.background = "rgba(148,163,184,0.2)";
+        b.style.color = "#cbd5e1";
+        return;
+      }
+      const acc = fix.accuracy ? (" · " + fix.accuracy + "m") : "";
+      if (fix.source === "wifi-sncf") {
+        b.textContent = "📍 Wi-Fi · " + ageSec + "s";
+        b.style.background = "rgba(16,185,129,0.22)";
+        b.style.color = "#6ee7b7";
+      } else if (fix.source === "gps") {
+        b.textContent = "📍 GPS · " + ageSec + "s" + acc;
+        b.style.background = "rgba(16,185,129,0.22)";
+        b.style.color = "#6ee7b7";
+      } else {
+        b.textContent = "📍 5G/Cell · " + ageSec + "s" + acc;
+        b.style.background = "rgba(245,158,11,0.22)";
+        b.style.color = "#fcd34d";
+      }
+    };
+
+    window._uiTickTimer = setInterval(() => {
+      if (typeof window._updateFixBadge === "function") window._updateFixBadge();
+    }, 1000);
+
+    window._adaptiveStopScan = setInterval(() => {
+      if (!activeItinerary || !activeItinerary.leg1Id) {
+        stopHybridPositionWatch();
+        return;
+      }
+      startHybridPositionWatch();
+      fetch("https://wifi.sncf/router/api/train/gps")
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (d && typeof d.latitude === "number" && typeof d.longitude === "number") {
+            window._userIsOnTrain = true; const _pbtn = document.getElementById("pause-train-btn"); if (_pbtn) _pbtn.style.display = "flex"; // Wi-Fi SNCF a répondu → on est dans le train
+            window._lastWifiSuccessMs = Date.now();
+            window._wifiTrainFix = {
+              lat: d.latitude,
+              lon: d.longitude,
+              speedKmh: typeof d.speed === "number" ? Math.round(d.speed * 3.6) : null,
+              accuracy: 15,
+              source: "wifi-sncf",
+              ts: Date.now()
+            };
+          }
+        })
+        .catch(() => {});
+    }, 4000);
+
+    function renderTrains(trains) {
+      const isLowZoomForTrain = map.getZoom() < 10;
+      if (typeof renderSameLineTrains === "function") renderSameLineTrains(trains);
+      const visibleIds = new Set();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const hasFilter = Boolean(activeItinerary) || candidateTrainIds.size > 0;
+
+      trains.forEach(t => {
+        const isLeg1 = activeItinerary && t.id === activeItinerary.leg1Id;
+        const isLeg2 = activeItinerary && t.id === activeItinerary.leg2Id;
+        const isCand = candidateTrainIds.has(t.id);
+        if (activeItinerary) {
+          if (!isLeg1 && !isLeg2) return;
+        } else if (candidateTrainIds.size > 0) {
+          if (!isCand) return;
+        } else {
+          if (!t.isRunning) return;
+        }
+
+        visibleIds.add(t.id);
+        const cls = isLeg1 ? "train-marker me" : (isLeg2 ? "train-marker conn" : (t.delayMin > 5 ? "train-marker delayed" : "train-marker"));
+        const isTGV = (t.type || "").toUpperCase().includes("TGV");
+        const isDelayed = (t.delayMin || 0) > 5;
+        const color = isLeg1 ? (isTGV ? (isDelayed ? "#ef4444" : "#10b981") : (isDelayed ? "#ef4444" : "#3b82f6")) : (isLeg2 ? "#a855f7" : (isTGV ? (isDelayed ? "#ef4444" : "#10b981") : "#3b82f6"));
+        const isActive = Boolean(isLeg1 || isLeg2);
+        const z = map.getZoom ? map.getZoom() : 10;
+        const tier = getZoomTier(z);
+        const carSpacing = tier === 3 ? (isActive ? 24 : 15) : 14;
+        const cars = getTrainCarPositions(t, nowSec, 3, carSpacing);
+        const anchorCar = cars[1] || cars[0];
+        // Position ET bearing depuis la même source (anchorCar) pour garantir l'alignement
+        const sLat = anchorCar ? anchorCar.lat : t.lat;
+        const sLng = anchorCar ? anchorCar.lng : t.lng;
+        let brg = (anchorCar && typeof anchorCar.brg === "number") ? anchorCar.brg : -1;
+        // Fallback : seulement si aucun bearing valide (brg === -1), calculer depuis les stops
+        if (brg === -1 && Array.isArray(t.stops) && t.stops.length >= 2) {
+          const idxStop = Math.max(0, t.stops.findIndex(s => s.ts > nowSec) - 1);
+          const a = t.stops[idxStop], b = t.stops[Math.min(t.stops.length - 1, idxStop + 1)];
+          if (a && b && (a.lat !== b.lat || a.lng !== b.lng)) {
+            const _pA2 = map.latLngToContainerPoint([a.lat, a.lng]);
+            const _pB2 = map.latLngToContainerPoint([b.lat, b.lng]);
+            if (Math.hypot(_pB2.x - _pA2.x, _pB2.y - _pA2.y) > 1) {
+              brg = Math.round((Math.atan2(_pB2.x - _pA2.x, -(_pB2.y - _pA2.y)) * 180 / Math.PI + 360) % 360);
+            }
+          }
+        }
+        if (brg === -1) brg = 0;
+        const tagText = isActive ? ((t.type || "TGV") + " " + (t.number || "") + (t.delayMin > 0 ? " +" + t.delayMin + "m" : "")) : "";
+        const tagHtml = tagText ? `<div style="position:absolute;top:${tier >= 2 ? -32 : -22}px;left:28px;white-space:nowrap;background:rgba(15,23,42,0.95);border:1.5px solid ${color};color:#f8fafc;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.75);pointer-events:none;">${tagText}</div>` : "";
+        const icon = buildTierTrainIcon({
+          tier,
+          isActive,
+          isLeg2,
+          isTGV,
+          isDelayed,
+          color,
+          brg,
+          tagHtml,
+          cars,
+          mapRef: map
+        });
+
+        if (!markers[t.id]) {
+          const m = L.marker([sLat, sLng], { icon, zIndexOffset: isLeg1 ? 2000 : (isLeg2 ? 1500 : 400) }).addTo(map);
+          m.on("click", () => openTrainCard(t.id));
+          markers[t.id] = m;
+        } else {
+          markers[t.id].setLatLng([sLat, sLng]);
+          markers[t.id].setIcon(icon);
+          markers[t.id].off("click").on("click", () => openTrainCard(t.id));
+        }
+      });
+
+      Object.keys(markers).forEach(id => {
+        if (!visibleIds.has(id)) { map.removeLayer(markers[id]); delete markers[id]; }
+      });
+
+      analyzeActiveItinerary(trains);
+    }
+
+    async function refreshData() {
+      const workerUrl = localStorage.getItem('railpulse_worker_url') || DEFAULT_WORKER;
+      const statusEl = document.getElementById('feed-status');
+      const dotEl = document.getElementById('feed-dot');
+
+      try {
+        const res = await fetch(workerUrl);
+        const data = await res.json();
+        if (data && data.status === "ok" && Array.isArray(data.trains)) {
+          const liveMap = new Map(data.trains.map(t => [t.number, t]));
+          const merged = [...data.trains];
+          const whenVal = document.getElementById('when-input').value;
+          const baseDate = whenVal ? new Date(whenVal) : new Date();
+          baseDate.setHours(0, 0, 0, 0);
+          const dayStartSec = Math.floor(baseDate.getTime() / 1000);
+
+          staticScheduleTrains.forEach(st => {
+            if (liveMap.has(st.number)) return;
+            const stopsWithTs = st.stops.map(s => {
+              const [hh, mm] = (s.time || '00:00').split(':').map(Number);
+              const ts = dayStartSec + (hh * 3600) + (mm * 60);
+              return { ...s, ts, delayMin: 0, passed: false };
+            });
+            merged.push({
+              ...st,
+              isRunning: false,
+              startTs: stopsWithTs[0].ts,
+              endTs: stopsWithTs[stopsWithTs.length - 1].ts,
+              nextStop: stopsWithTs[0].name,
+              eta: stopsWithTs[0].time,
+              lat: stopsWithTs[0].lat,
+              lng: stopsWithTs[0].lng,
+              bearing: 0,
+              speedKmh: 0,
+              delayMin: 0,
+              stops: stopsWithTs
+            });
+          });
+          allTrains = merged;
+          restorePinnedTripOnLoad();
+          checkPinnedStatusChange(allTrains);
+          if (Array.isArray(data.stations) && data.stations.length > 0) {
+            allStations = data.stations;
+          }
+          fetchFails = 0; statusEl.textContent = `Direct SNCF · ${data.activeTrainsReturned} en circulation`;
+          dotEl.style.background = "var(--green)";
+          renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+        }
+      } catch (e) {
+        if (++fetchFails >= 3 || !allTrains.length) { statusEl.textContent = "Reconnexion flux SNCF...";
+        dotEl.style.background = "var(--amber)"; }
+      }
+    }
+
+    function openSettings() {
+      const notifyPref = localStorage.getItem("railpulse_notify_changes");
+      document.getElementById("notify-changes").checked = notifyPref === null ? true : notifyPref === "true";
+      document.getElementById("reminder-departure-min").value = localStorage.getItem("railpulse_reminder_departure_min") ?? "60";
+      document.getElementById("reminder-arrival-min").value = localStorage.getItem("railpulse_reminder_arrival_min") ?? "10";
+      document.getElementById("min-transfer-walk").value = localStorage.getItem("railpulse_min_walk") || "6";
+      const fb = document.getElementById("test-push-feedback");
+      if (fb) fb.textContent = "";
+      document.getElementById("settings-modal").classList.add("open");
+    }
+    function closeSettings() {
+      document.getElementById("settings-modal").classList.remove("open");
+    }
+    function applyInitialFranceViewOnce() {
+      if (window._rpInitialFitDone || activeItinerary) return;
+      if (typeof map !== "undefined" && map && typeof map.invalidateSize === "function") {
+        map.invalidateSize({ animate: false });
+      }
+      if (typeof fitFranceByCardinals === "function") {
+        fitFranceByCardinals(false);
+        window._rpInitialFitDone = true;
+      }
+    }
+
+    function forceReloadCatalog() {
+      localStorage.removeItem("railpulse_catalog_day");
+      localStorage.removeItem("railpulse_catalog_json");
+      syncCatalogFromWorker().then(() => {
+        refreshData(); closeSettings();
+      });
+    }
+    function saveSettings() {
+      const notify = document.getElementById("notify-changes").checked;
+      const remDepMin = document.getElementById("reminder-departure-min").value;
+      const remArrMin = document.getElementById("reminder-arrival-min").value;
+      const walk = document.getElementById("min-transfer-walk").value.trim();
+      localStorage.setItem("railpulse_notify_changes", String(notify));
+      localStorage.setItem("railpulse_reminder_departure_min", remDepMin);
+      localStorage.setItem("railpulse_reminder_arrival_min", remArrMin);
+      if (walk) localStorage.setItem("railpulse_min_walk", walk);
+      closeSettings();
+      refreshData();
+    }
+    async function testPushNotification() {
+      const fb = document.getElementById("test-push-feedback");
+      const token = window.apnsDeviceToken || localStorage.getItem("railpulse_apns_token");
+      if (!token) {
+        fb.style.color = "var(--amber)";
+        fb.textContent = "Aucun token iPhone détecté (autorise les notifications).";
+        return;
+      }
+      fb.style.color = "var(--muted)";
+      fb.textContent = "Envoi en cours...";
+      const workerUrl = localStorage.getItem("railpulse_worker_url") || DEFAULT_WORKER;
+      try {
+        const res = await fetch(workerUrl + "?push=test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deviceToken: token, isSandbox: true })
+        });
+        const data = await res.json();
+        if (res.ok && data.status === "ok") {
+          fb.style.color = "var(--green)";
+          fb.textContent = "✅ Notification envoyée ! Verrouille ton iPhone pour la voir.";
+        } else {
+          fb.style.color = "var(--red)";
+          const reason = (data && data.apns && (data.apns.reason || (data.apns.body && data.apns.body.reason))) || ""; fb.textContent = "Échec APNs (" + (data.apns ? data.apns.status : res.status) + (reason ? " · " + reason : "") + ").";
+        }
+      } catch (e) {
+        fb.style.color = "var(--red)";
+        fb.textContent = "Erreur réseau lors du test.";
+      }
+    }
+
+    let zoomRaf = null;
+    const onMapZoom = () => {
+      if (zoomRaf || !allTrains || !allTrains.length) return;
+      zoomRaf = requestAnimationFrame(() => {
+        zoomRaf = null;
+        if (map && map._animatingZoom) return;
+        renderTrains(allTrains);
+        if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      });
+    };
+    map.on("zoom", onMapZoom);
+    map.on("zoomend", () => {
+      if (routeCanvasRenderer && typeof routeCanvasRenderer._update === "function") {
+        try { routeCanvasRenderer._update(); } catch (e) {}
+      }
+      if (allTrains && allTrains.length) {
+        renderTrains(allTrains);
+        if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+      }
+    });
+
+    function startSmoothTrainLoop() {
+      const tick = () => {
+        try {
+          if (activeItinerary && activeItinerary.leg1Id && allTrains && allTrains.length) {
+            const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
+            const m1 = t1 && markers[t1.id];
+            if (t1 && t1.isRunning && m1) {
+              const nowSecSmooth = Date.now() / 1000;
+              const z1 = map.getZoom ? map.getZoom() : 10;
+              const tier1 = getZoomTier(z1);
+              if (window._lastTrainTier !== tier1) {
+                window._lastTrainTier = tier1;
+                renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+              } else {
+                const sc1 = z1 >= 11 ? 1.0 : (z1 === 10 ? 0.82 : (z1 === 9 ? 0.68 : (z1 === 8 ? 0.56 : 0.65)));
+                const cars1 = getExactCarsOnPolyline(t1, nowSecSmooth, 3, Math.round(24 * sc1));
+                const anchor1 = cars1[1] || cars1[0];
+                const el = m1.getElement();
+                if (el && anchor1.x !== undefined) {
+                  
+                  m1.setLatLng([anchor1.lat, anchor1.lng]);
+                  if (z1 >= 12) {
+                    const svgEl = el.querySelector("svg");
+                    const gEl = svgEl && svgEl.querySelector("g");
+                    if (gEl) {
+                      const brgMid = anchor1.brg;
+                      const relA = (a, b) => ((a - b + 540) % 360) - 180;
+                      gEl.setAttribute("transform", "rotate(" + brgMid.toFixed(2) + ") scale(" + sc1 + ")");
+                      const subGs = gEl.querySelectorAll(":scope > g");
+                      if (subGs[0] && cars1[0]) {
+                        const df = Math.max(-65, Math.min(65, relA(cars1[0].brg, brgMid)));
+                        subGs[0].setAttribute("transform", "translate(0, -14) rotate(" + df.toFixed(2) + ")");
+                      }
+                      if (subGs[1] && cars1[2]) {
+                        const dr = Math.max(-65, Math.min(65, relA(cars1[2].brg, brgMid)));
+                        subGs[1].setAttribute("transform", "translate(0, 14) rotate(" + dr.toFixed(2) + ")");
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } catch (err) {}
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    refreshData();
+    startSmoothTrainLoop();
+
+    // Centrage initial de la France (avec plusieurs tentatives pour laisser le DOM se stabiliser)
+    requestAnimationFrame(applyInitialFranceViewOnce);
+    setTimeout(applyInitialFranceViewOnce, 350);
+    setTimeout(applyInitialFranceViewOnce, 1200);
+
+    setInterval(refreshData, 20000);
+    setInterval(() => {
+      if (!activeItinerary || !allTrains.length || isProgrammaticMove) return;
+      if (Date.now() - (window._lastUserDragMs || 0) < 4000) return;
+      const t1 = allTrains.find(t => t.id === activeItinerary.leg1Id);
+      if (!t1 || !t1.isRunning) return;
+      const cPan = getExactCarsOnPolyline(t1, Date.now() / 1000, 3, 24);
+      const aPan = cPan[1] || cPan[0];
+      const pt = map.latLngToContainerPoint([aPan.lat, aPan.lng]);
+      const sz = map.getSize();
+
+      // Marges réelles de la carte VISIBLE (quel que soit l état des panneaux au-dessus)
+      const topRowEl = document.querySelector(".top-row");
+      const sheetEl = document.getElementById("sheet");
+      const marginX = Math.max(70, sz.x * 0.22);
+      const topSafe = (topRowEl ? topRowEl.getBoundingClientRect().bottom : 80) + 56;
+      const bottomSafe = (sheetEl && sheetEl.classList.contains("visible")
+        ? sheetEl.getBoundingClientRect().top
+        : sz.y) - 65;
+
+      const outX = pt.x < marginX || pt.x > sz.x - marginX;
+      const outY = pt.y < topSafe || pt.y > bottomSafe;
+
+      if (outX || outY) {
+        // Direction d avance du train (avant -> milieu) pour anticiper et le garder visible longtemps
+        const pHead = map.latLngToContainerPoint([cPan[0].lat, cPan[0].lng]);
+        let vx = pHead.x - pt.x, vy = pHead.y - pt.y;
+        const vLen = Math.hypot(vx, vy) || 1;
+        vx /= vLen; vy /= vLen;
+
+        // Point cible dans la zone visible (légèrement décalé à l opposé de la direction de marche)
+        const visibleCenterY = (topSafe + bottomSafe) * 0.5;
+        const safeW = sz.x - marginX * 2;
+        const safeH = bottomSafe - topSafe;
+        const targetX = sz.x * 0.5 - vx * (safeW * 0.5);
+        const targetY = visibleCenterY - vy * (safeH * 0.5);
+
+        const dx = Math.round(pt.x - targetX);
+        const dy = Math.round(pt.y - targetY);
+
+        isProgrammaticMove = true;
+        map.panBy([dx, dy], { animate: true, duration: 0.6, easeLinearity: 0.25 });
+        setTimeout(() => { isProgrammaticMove = false; }, 650);
+      }
+    }, 1000);
+  
+    window.ZOOM_TIERS = [
+      { tier: 0, z: 5.5, label: "FR" },
+      { tier: 1, z: 9.2, label: "RÉG" },
+      { tier: 2, z: 11,  label: "AGG" },
+      { tier: 3, z: 14,  label: "GARE" }
+    ];
+    window.setZoomTier = function(tierIdx, e) {
+      if (e) { e.stopPropagation(); e.preventDefault(); }
+      if (typeof map === "undefined" || !map) return;
+      const idx = Number(tierIdx);
+      const spec = window.ZOOM_TIERS[idx] || window.ZOOM_TIERS[0];
+      window._userMapLockUntil = 0;
+      window._rpHardMapFreezeUntil = 0;
+      window._forcedZoomTier = spec.tier;
+      map.setView(map.getCenter(), spec.z, { animate: true, _forceUser: true });
+      window._lastTrainTier = spec.tier;
+      window.syncZoomTierButtons(spec.tier);
+      setTimeout(() => {
+        window._forcedZoomTier = null;
+        window.syncZoomTierButtons();
+      }, 450);
+      if (Array.isArray(allTrains) && allTrains.length) renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
+    };
+    window.applyZoomSlider = function(val) {
+      const n = Number(val);
+      if (!isFinite(n)) return;
+      const idx = typeof getZoomTier === "function" ? getZoomTier(n) : 0;
+      window.setZoomTier(idx);
+    };
+    window.syncZoomTierButtons = function(overrideTier) {
+      const wrap = document.getElementById("zoom-slider-wrap");
+      if (!wrap || typeof map === "undefined") return;
+      const z = map.getZoom();
+      const curTier = (typeof overrideTier === "number") ? overrideTier : ((typeof window._forcedZoomTier === "number") ? window._forcedZoomTier : (typeof getZoomTier === "function" ? getZoomTier(z) : 0));
+      wrap.querySelectorAll("[data-tier]").forEach(btn => {
+        const active = Number(btn.getAttribute("data-tier")) === curTier;
+        btn.style.background = active ? "#10b981" : "rgba(30, 41, 59, 0.92)";
+        btn.style.color = active ? "#0f172a" : "#f8fafc";
+        btn.style.borderColor = active ? "#34d399" : "rgba(148, 163, 184, 0.28)";
+      });
+    };
+    function updateZoomSliderPosition() {
+      const wrap = document.getElementById("zoom-slider-wrap");
+      const sh = document.getElementById("sheet");
+      if (!wrap) return;
+      if (sh && sh.classList.contains("visible") && sh.style.display !== "none") {
+        const hRect = sh.getBoundingClientRect().height;
+        wrap.style.bottom = (Math.round(hRect) + 12) + "px";
+      } else {
+        wrap.style.bottom = "calc(var(--safe-bottom) + 16px)";
+      }
+    }
+    function bindZoomSlider() {
+      const wrap = document.getElementById("zoom-slider-wrap");
+      if (!wrap || typeof map === "undefined") return;
+      if (typeof L !== "undefined" && L.DomEvent) {
+        L.DomEvent.disableClickPropagation(wrap);
+        L.DomEvent.disableScrollPropagation(wrap);
+      }
+      wrap.querySelectorAll("[data-tier]").forEach(btn => {
+        const idx = Number(btn.getAttribute("data-tier"));
+        btn.onclick = (e) => window.setZoomTier(idx, e);
+      });
+      map.on("zoomend", window.syncZoomTierButtons);
+      window.syncZoomTierButtons();
+      updateZoomSliderPosition();
+      setInterval(updateZoomSliderPosition, 400);
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", bindZoomSlider);
+    } else {
+      bindZoomSlider();
+    }
+    setTimeout(bindZoomSlider, 500);
+  </script>
+  <div id="zoom-slider-wrap" aria-label="Paliers de zoom" style="gap:5px;padding:6px 5px;border-radius:18px;">
+    <button type="button" class="zoom-quick-btn" data-tier="3" title="Zoom Gare (rame articulée)" style="width:36px;height:28px;border-radius:10px;font-size:10px;font-weight:800;">GARE</button>
+    <button type="button" class="zoom-quick-btn" data-tier="2" title="Zoom Agglo (silhouette train)" style="width:36px;height:28px;border-radius:10px;font-size:10px;font-weight:800;">AGG</button>
+    <button type="button" class="zoom-quick-btn" data-tier="1" title="Zoom Région (capsule orientée)" style="width:36px;height:28px;border-radius:10px;font-size:10px;font-weight:800;">RÉG</button>
+    <button type="button" class="zoom-quick-btn" data-tier="0" title="Zoom France (pastilles)" style="width:36px;height:28px;border-radius:10px;font-size:10px;font-weight:800;">FR</button>
+  </div>
+
+  <script>
+  (function() {
+    if (window._railpulseMapGuardInstalled) return;
+    window._railpulseMapGuardInstalled = true;
+    window._userMapLockUntil = 0;
+
+    function lockUserMap() {
+      window._userMapLockUntil = Date.now() + 15000; window._rpHardMapFreezeUntil = Date.now() + 15000;
+    }
+
+    document.addEventListener("pointerdown", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) {
+        lockUserMap();
+      }
+    }, { passive: true, capture: true });
+
+    document.addEventListener("touchstart", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".leaflet-container")) {
+        lockUserMap();
+      }
+    }, { passive: true, capture: true });
+
+    function installLeafletGuard() {
+      if (!window.L || !window.L.Map || window.L.Map.prototype._rpGuarded) return;
+      window.L.Map.prototype._rpGuarded = true;
+
+      ["setView", "fitBounds", "flyTo", "panTo"].forEach((method) => {
+        const orig = window.L.Map.prototype[method];
+        if (!orig) return;
+        window.L.Map.prototype[method] = function(...args) {
+          const opts = args[args.length - 1];
+          const force = opts && typeof opts === "object" && opts._forceUser === true;
+          if (!force && this._initializedOnce && Date.now() < (window._userMapLockUntil || 0)) { return this; } this._initializedOnce = true;
+          return orig.apply(this, args);
+        };
+      });
+
+      thisMapHook();
+    }
+
+    function thisMapHook() {
+      const check = setInterval(() => {
+        if (window.L && window.L.Map) {
+          clearInterval(check);
+        }
+      }, 200);
+    }
+
+    const poll = setInterval(() => {
+      if (window.L && window.L.Map) {
+        installLeafletGuard();
+        clearInterval(poll);
+      }
+    }, 100);
+  })();
+  </script>
+
+  
+
+  
+
+  
+
+  
+</body>
+</html>

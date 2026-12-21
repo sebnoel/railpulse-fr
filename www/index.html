@@ -2874,7 +2874,7 @@
         const res = await fetch(workerUrl + "?push=test", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ deviceToken: token, isSandbox: true })
+          body: JSON.stringify({ deviceToken: token, isSandbox: false })
         });
         const data = await res.json();
         if (res.ok && data.status === "ok") {
@@ -2882,7 +2882,7 @@
           fb.textContent = "✅ Notification envoyée ! Verrouille ton iPhone pour la voir.";
         } else {
           fb.style.color = "var(--red)";
-          const reason = (data && data.apns && (data.apns.reason || (data.apns.body && data.apns.body.reason))) || ""; fb.textContent = "Échec APNs (" + (data.apns ? data.apns.status : res.status) + (reason ? " · " + reason : "") + ").";
+          const reason = (data && data.apns && (data.apns.reason || (data.apns.body && data.apns.body.reason))) || ""; if (String(reason).toLowerCase().includes("baddevicetoken")) { localStorage.removeItem("railpulse_apns_token"); window.apnsDeviceToken = null; } fb.textContent = "Échec APNs (" + (data.apns ? data.apns.status : res.status) + (reason ? " · " + reason : "") + ").";
         }
       } catch (e) {
         fb.style.color = "var(--red)";
