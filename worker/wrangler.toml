@@ -1,0 +1,10 @@
+name = "railpulse-worker"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[[kv_namespaces]]
+binding = "RAILPULSE_KV"
+id = "53559c6cb1bf4b44b771546abaa884fa"
+
+[triggers]
+crons = ["0 3 * * *"]

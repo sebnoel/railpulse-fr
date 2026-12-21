@@ -1,0 +1,13 @@
+[
+  {
+    "id": "TGV-6453",
+    "number": "6453",
+    "type": "TGV",
+    "origin": "Paris-Gare-de-Lyon",
+    "destination": "Bourg-St-Maurice",
+    "stops": [
+      { "name": "Paris-Gare-de-Lyon", "lat": 48.8448, "lng": 2.3735, "time": "17:22" },
+      { "name": "Bourg-St-Maurice", "lat": 45.6181, "lng": 6.7716, "time": "23:06" }
+    ]
+  }
+]
