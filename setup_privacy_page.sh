@@ -3,7 +3,7 @@ set -e
 
 # --- CONFIGURATION ---
 APP_NAME="Hassan Cehef"
-SUPPORT_EMAIL="sebnoel@outlook.com"
+SUPPORT_EMAIL="leonsoft.support@gmail.com"
 # ---------------------
 
 mkdir -p docs
