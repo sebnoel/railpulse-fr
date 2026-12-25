@@ -183,11 +183,12 @@
     }
     .status-toast.show { display: flex; }
     #sheet .sheet-close-btn {
-      position: fixed; right: 14px; bottom: auto; z-index: 9999;
-      width: 34px; height: 34px; border-radius: 50%;
+      position: relative; right: auto; bottom: auto; z-index: 9999;
+      width: 30px; height: 30px; min-width: 30px; border-radius: 50%;
       background: rgba(15,23,42,0.92); border: 1px solid rgba(255,255,255,0.35);
-      color: #fff; font-size: 20px; line-height: 1;
+      color: #fff; font-size: 18px; line-height: 1;
       display: flex; align-items: center; justify-content: center; cursor: pointer;
+      margin-left: 2px;
     }
     #sheet:not(.visible) .sheet-close-btn { display: none; }
 
@@ -792,8 +793,7 @@
           renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
           window.rfnLayer = L.geoJSON(data, {
             pointToLayer: function(feature, latlng) {
-              const hasRoute = !!(typeof activeItinerary !== "undefined" && activeItinerary && (activeItinerary.leg1Id || activeItinerary.leg2Id || activeItinerary.from || activeItinerary.to));
-              const m = L.circleMarker(latlng, { radius: 4, color: "#fff", weight: 1.5, fillColor: "#38bdf8", fillOpacity: hasRoute ? 0.9 : 0, opacity: hasRoute ? 0.9 : 0 });
+              const m = L.circleMarker(latlng, { radius: 4, color: "#fff", weight: 1.5, fillColor: "#38bdf8", fillOpacity: 0, opacity: 0 });
               m._isRfnPoint = true;
               return m;
             },
