@@ -1,0 +1,28 @@
+name: Refresh SNCF Schedule
+
+on:
+  schedule:
+    # Toutes les 3h de 4h à 22h (heure de Paris = UTC+1)
+    - cron: '0 3,6,9,12,15,18,21 * * *'
+  workflow_dispatch: # Permet de lancer manuellement
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install wrangler
+        run: npm install -g wrangler
+
+      - name: Run refresh script
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/refresh-schedule.js
