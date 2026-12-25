@@ -193,8 +193,8 @@ async function findGtfsUrl() {
 
   // Fallback: URLs connues
   const fallbacks = [
+    "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip",
     "https://eu.ftp.opendatasoft.com/sncf/gtfs/export_gtfs_voyages.zip",
-    "https://eu.ftp.opendatasoft.com/sncf/gtfs/export-intercites-gtfs-last.zip",
   ];
 
   for (const url of fallbacks) {
