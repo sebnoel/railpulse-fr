@@ -318,13 +318,34 @@ async function main() {
 
   // 9. Construire le planning
   console.log("Construction du planning...");
+
+  // Debug: afficher les champs des 5 premiers trips
+  console.log("  Exemple de trips:");
+  for (let i = 0; i < Math.min(5, activeTrips.length); i++) {
+    const t = activeTrips[i];
+    const r = routesMap.get(t.route_id) || {};
+    console.log(`    trip_id=${t.trip_id} short_name=${t.trip_short_name||"(vide)"} headsign=${t.trip_headsign||"(vide)"} route_short=${r.route_short_name||"(vide)"} route_long=${r.route_long_name||"(vide)"}`);
+  }
+  // Debug: afficher les premiers stop_ids
+  const firstTripStops = stopTimesMap.get(activeTrips[0]?.trip_id) || [];
+  if (firstTripStops.length > 0) {
+    console.log(`  Exemple stop_ids: ${firstTripStops.slice(0, 3).map(s => s.stop_id).join(", ")}`);
+    const sid0 = firstTripStops[0].stop_id;
+    console.log(`  stopsMap.has("${sid0}") = ${stopsMap.has(sid0)}`);
+    // Chercher un match partiel
+    for (const [k] of stopsMap) { if (k.includes(sid0) || sid0.includes(k)) { console.log(`    match partiel: stopsMap key="${k}"`); break; } }
+  }
+  console.log();
+
   const schedule = [];
-  const seenNumbers = new Set();
+  const seenIds = new Set();
 
   for (const trip of activeTrips) {
     const route = routesMap.get(trip.route_id) || {};
-    const trainNumber = trip.trip_short_name || "";
-    if (!trainNumber || seenNumbers.has(trainNumber)) continue;
+    const trainNumber = trip.trip_short_name || trip.trip_headsign || "";
+    // Utiliser trip_id comme identifiant unique si pas de numéro de train
+    const dedupKey = trainNumber || trip.trip_id;
+    if (seenIds.has(dedupKey)) continue;
 
     const rawStops = stopTimesMap.get(trip.trip_id) || [];
     if (rawStops.length < 2) continue;
@@ -363,10 +384,11 @@ async function main() {
     const isTGV = routeName.includes("TGV") || routeName.includes("INOUI") || routeName.includes("OUIGO") || (trainNumber.length === 4 && !routeName.includes("TER"));
     const prefix = isTGV ? "TGV" : (routeName.includes("IC") ? "IC" : "TER");
 
-    seenNumbers.add(trainNumber);
+    seenIds.add(dedupKey);
+    const displayNumber = trainNumber || trip.trip_id.replace(/[^0-9]/g, "").slice(-5) || trip.trip_id.slice(-8);
     schedule.push({
-      id: `${prefix}-${trainNumber}`,
-      number: trainNumber,
+      id: `${prefix}-${displayNumber}`,
+      number: displayNumber,
       type: prefix,
       origin: resolvedStops[0].name,
       destination: resolvedStops[resolvedStops.length - 1].name,
