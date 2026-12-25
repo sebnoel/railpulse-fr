@@ -377,11 +377,14 @@ async function main() {
       }
       if (!stInfo || !stInfo.lat || !stInfo.lng) continue;
 
+      const depTime = timeToHHMM(st.departure_time || st.arrival_time);
+      const arrTime = st.arrival_time ? timeToHHMM(st.arrival_time) : depTime;
       resolvedStops.push({
         name: stInfo.name,
         lat: stInfo.lat,
         lng: stInfo.lng,
-        time: timeToHHMM(st.departure_time || st.arrival_time),
+        time: depTime,
+        arr: arrTime !== depTime ? arrTime : undefined, // arrival time si différent du départ
       });
     }
 

@@ -1415,6 +1415,13 @@
       // Token-based : tous les mots significatifs de q sont dans s
       const qWords = q.split(' ').filter(w => w.length >= 3);
       if (qWords.length >= 2 && qWords.every(w => s.includes(w))) return true;
+      // Prefix match pour gares composées ("Chambéry" ↔ "Chambéry-Challes-les-Eaux")
+      const shorter = s.length <= q.length ? s : q;
+      const longer = s.length <= q.length ? q : s;
+      if (shorter.length >= 5 && longer.startsWith(shorter + ' ')) {
+        const hubNames = ['paris','lyon','marseille','bordeaux','lille','nantes','toulouse','strasbourg','montpellier','rennes','nice','grenoble'];
+        if (!hubNames.includes(shorter.split(' ')[0])) return true;
+      }
       return false;
     }
 
@@ -1613,8 +1620,11 @@ function findItineraries() {
               const hIdx2 = f2.t.stops.findIndex((s, idx) => idx < f2.dIdx && isSameStation(s.name, hub1.name));
               if (hIdx2 === -1) return;
               const hub2 = f2.t.stops[hIdx2];
-              const margin = Math.round(((hub2.depTs || hub2.ts) - hub1.ts) / 60);
-              if (!margin || margin < 2 || margin > 120) return;
+              // Utiliser l'heure d'arrivée du 1er train au hub (arrTs) si disponible, sinon depTs
+              const hub1ArrTs = hub1.arrTs || hub1.ts;
+              const hub2DepTs = hub2.depTs || hub2.ts;
+              const margin = Math.round((hub2DepTs - hub1ArrTs) / 60);
+              if (isNaN(margin) || margin < -5 || margin > 120) return;
 
               // Rejeter si coordonnées manquantes (lng=0 ou lat=0)
               if (!f2.dStop.lat || !f2.dStop.lng || !hub1.lat || !hub1.lng || !f1.oStop.lat || !f1.oStop.lng) return;
@@ -1650,7 +1660,7 @@ function findItineraries() {
         panel.innerHTML = proposedOptions.map((opt, idx) => {
           const bCls = opt.type === "transfer" ? (opt.marginMin >= minWalk + 4 ? "ok" : (opt.marginMin >= minWalk ? "warn" : "danger")) : (opt.delayMin > 5 ? "warn" : "ok");
           const cleanId=(v)=>{let s=String(v||""); s=s.replace(/^(TGV|TER|IC|OUIGO)-/i,"$1 "); s=s.replace(/(\d{4,6})\d{6,}/g,"$1"); return s.length>30?s.slice(0,27)+"…":s;};
-          const bTxt = opt.type === "transfer" ? (Number.isFinite(opt.marginMin) && opt.marginMin >= 0 && opt.marginMin <= 360 ? ("Corresp. " + opt.marginMin + "m") : "Corresp. --") : (opt.delayMin > 0 ? ("+" + opt.delayMin + "m") : "Direct");
+          const bTxt = opt.type === "transfer" ? (Number.isFinite(opt.marginMin) && opt.marginMin >= -10 && opt.marginMin <= 360 ? ("Corresp. " + (opt.marginMin <= 0 ? "~1" : opt.marginMin) + "m") : "Corresp. --") : (opt.delayMin > 0 ? ("+" + opt.delayMin + "m") : "Direct");
           return '<div class="option-item" onclick="selectItineraryOption(' + idx + ')"><div><div class="option-title">' + cleanId(opt.label) + '</div><div class="option-sub">' + opt.sub + '</div></div><span class="badge ' + bCls + '">' + bTxt + '</span></div>';
         }).join("");
       }
@@ -2787,7 +2797,9 @@ function findItineraries() {
             const stopsWithTs = st.stops.map(s => {
               const [hh, mm] = (s.time || '00:00').split(':').map(Number);
               const ts = dayStartSec + (hh * 3600) + (mm * 60);
-              return { ...s, ts, delayMin: 0, passed: false };
+              let arrTs;
+              if (s.arr) { const [ah, am] = s.arr.split(':').map(Number); arrTs = dayStartSec + (ah * 3600) + (am * 60); }
+              return { ...s, ts, arrTs, delayMin: 0, passed: false };
             });
             merged.push({
               ...st,
