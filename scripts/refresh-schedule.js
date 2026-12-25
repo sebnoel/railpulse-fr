@@ -404,6 +404,11 @@ async function main() {
       `${wranglerCmd} kv:key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_refreshed_at" "${Math.floor(Date.now() / 1000)}"`,
       wranglerOpts
     );
+    // Marquer que le schedule vient du GTFS statique (empêche le cron RT de l'écraser)
+    execSync(
+      `${wranglerCmd} kv:key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_source" "${Math.floor(Date.now() / 1000)}"`,
+      wranglerOpts
+    );
     console.log("\n✅ Planning uploadé avec succès !");
   } catch (e) {
     console.error("\n❌ Erreur wrangler:", e.message);

@@ -408,13 +408,18 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.RAILPULSE_KV) return;
 
-    // ── 1. Refresh du planning statique (toutes les 3h) ──────────────
+    // ── 1. Refresh du planning statique (toutes les 3h, sauf si GTFS statique déjà présent) ──
     const nowSec = Math.floor(Date.now() / 1000);
     const lastRefreshRaw = await env.RAILPULSE_KV.get("static_schedule_refreshed_at");
     const lastRefresh = lastRefreshRaw ? Number(lastRefreshRaw) : 0;
     const SCHEDULE_REFRESH_INTERVAL = 10800; // 3h
 
-    if (nowSec - lastRefresh >= SCHEDULE_REFRESH_INTERVAL) {
+    // Si le GitHub Action a déjà poussé un schedule GTFS statique aujourd'hui, on ne l'écrase pas
+    const gtfsStaticMarker = await env.RAILPULSE_KV.get("static_schedule_source");
+    const dayStartUtcCron = getParisDayStartUtcSec(nowSec);
+    const skipRtRefresh = gtfsStaticMarker && Number(gtfsStaticMarker) >= dayStartUtcCron;
+
+    if (!skipRtRefresh && nowSec - lastRefresh >= SCHEDULE_REFRESH_INTERVAL) {
       try {
         // Charger les stations
         const rawSt = await env.RAILPULSE_KV.get("stations_map_v1");
