@@ -1574,6 +1574,7 @@ function findItineraries() {
         const dIdx = stops.findIndex((s, i) => i > oIdx && matchStationStrict(s.name, destRaw));
         if (dIdx === -1) return;
         const oStop = stops[oIdx], dStop = stops[dIdx];
+        if (!oStop.lat || !oStop.lng || !dStop.lat || !dStop.lng) return;
         if (!matchWindow(t, oStop.ts, dStop.ts)) return;
         options.push({
           type: "direct", leg1Id: t.id, leg2Id: null, transferStation: null,
@@ -1592,8 +1593,8 @@ function findItineraries() {
           const stops = t.stops || [];
           const oIdx = stops.findIndex(s => matchStationStrict(s.name, origRaw));
           const dIdx = stops.findIndex(s => matchStationStrict(s.name, destRaw));
-          if (oIdx !== -1 && oIdx < stops.length - 1) fromOrig.push({ t, oIdx, oStop: stops[oIdx] });
-          if (dIdx > 0) toDest.push({ t, dIdx, dStop: stops[dIdx] });
+          if (oIdx !== -1 && oIdx < stops.length - 1 && stops[oIdx].lat && stops[oIdx].lng) fromOrig.push({ t, oIdx, oStop: stops[oIdx] });
+          if (dIdx > 0 && stops[dIdx].lat && stops[dIdx].lng) toDest.push({ t, dIdx, dStop: stops[dIdx] });
         });
         fromOrig.forEach(f1 => {
           if (!matchWindow(f1.t, f1.oStop.ts, f1.t.stops[f1.t.stops.length - 1].ts)) return;
@@ -1608,6 +1609,8 @@ function findItineraries() {
               const margin = Math.round(((hub2.depTs || hub2.ts) - hub1.ts) / 60);
               if (margin < 2 || margin > 360) return;
 
+              // Rejeter si coordonnées manquantes (lng=0 ou lat=0)
+              if (!f2.dStop.lat || !f2.dStop.lng || !hub1.lat || !hub1.lng || !f1.oStop.lat || !f1.oStop.lng) return;
               const directD = distKm(f1.oStop.lat, f1.oStop.lng, f2.dStop.lat, f2.dStop.lng);
               const viaD = distKm(f1.oStop.lat, f1.oStop.lng, hub1.lat, hub1.lng) + distKm(hub1.lat, hub1.lng, f2.dStop.lat, f2.dStop.lng);
               if (directD > 20 && viaD > directD * 2.4) return;

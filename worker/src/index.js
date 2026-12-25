@@ -335,17 +335,33 @@ export default {
         memStaticSchedule = rawSch ? JSON.parse(rawSch) : [];
         memStaticScheduleTs = Math.floor(Date.now() / 1000);
       }
+      // Construire un index nom→coords depuis le KV stations pour re-résoudre les stops statiques
+      const _nameToCoords = new Map();
+      for (const [_uic, _si] of Object.entries(stationsObj)) {
+        if (_si.name && _si.lat && _si.lng) {
+          const _nk = _si.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, " ").replace(/\s+/g, " ").trim();
+          if (!_nameToCoords.has(_nk)) _nameToCoords.set(_nk, { lat: _si.lat, lng: _si.lng });
+        }
+      }
       const dayStartUtc = getParisDayStartUtcSec(nowSec);
       for (const st of (memStaticSchedule || [])) {
         if (seenTrips.has(st.number)) continue;
         const stopsWithTs = (st.stops || []).map(s => {
+          // Re-résoudre les coordonnées manquantes depuis le KV stations
+          let lat = s.lat, lng = s.lng;
+          if (!lat || !lng) {
+            const _nk = (s.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, " ").replace(/\s+/g, " ").trim();
+            const _resolved = _nameToCoords.get(_nk);
+            if (_resolved) { lat = _resolved.lat; lng = _resolved.lng; }
+          }
+          if (!lat || !lng) return null;
           const [hh, mm] = (s.time || "00:00").split(":").map(Number);
           const ts = dayStartUtc + (hh * 3600) + (mm * 60);
-          return { ...s, ts, depTs: ts, delayMin: 0, passed: ts < nowSec };
-        });
+          return { ...s, lat, lng, ts, depTs: ts, delayMin: 0, passed: ts < nowSec };
+        }).filter(Boolean);
         if (stopsWithTs.length < 2) continue;
         const endTs = stopsWithTs[stopsWithTs.length - 1].ts;
-        if (nowSec > endTs + 300 || stopsWithTs[0].ts > nowSec + 7200) continue;
+        if (nowSec > endTs + 300 || stopsWithTs[0].ts > dayStartUtc + 86400 + 7200) continue;
         liveTrains.push({
           ...st,
           isRunning: false,
@@ -391,6 +407,91 @@ export default {
   ,
   async scheduled(event, env, ctx) {
     if (!env.RAILPULSE_KV) return;
+
+    // ── 1. Refresh du planning statique (toutes les 3h) ──────────────
+    const nowSec = Math.floor(Date.now() / 1000);
+    const lastRefreshRaw = await env.RAILPULSE_KV.get("static_schedule_refreshed_at");
+    const lastRefresh = lastRefreshRaw ? Number(lastRefreshRaw) : 0;
+    const SCHEDULE_REFRESH_INTERVAL = 10800; // 3h
+
+    if (nowSec - lastRefresh >= SCHEDULE_REFRESH_INTERVAL) {
+      try {
+        // Charger les stations
+        const rawSt = await env.RAILPULSE_KV.get("stations_map_v1");
+        const stationsObj = rawSt ? JSON.parse(rawSt) : {};
+        stationsObj["87391003"] = stationsObj["87391003"] || { name: "Paris-Montparnasse", lat: 48.8412, lng: 2.3205 };
+        stationsObj["87391102"] = stationsObj["87391102"] || { name: "Paris-Montparnasse", lat: 48.8385, lng: 2.3168 };
+        stationsObj["87471003"] = stationsObj["87471003"] || { name: "Rennes", lat: 48.1035, lng: -1.6722 };
+        stationsObj["87478107"] = stationsObj["87478107"] || { name: "St-Malo", lat: 48.6467, lng: -2.0044 };
+
+        // Télécharger le flux GTFS-RT complet
+        const tripRes = await fetch(TRIP_FEED, { cf: { cacheTtl: 0 } });
+        if (tripRes.ok) {
+          const tripBuf = await tripRes.arrayBuffer();
+          const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(new Uint8Array(tripBuf));
+
+          const seenNumbers = new Set();
+          const schedule = [];
+          const dayStartUtc = getParisDayStartUtcSec(nowSec);
+
+          for (let i = 0; i < feed.entity.length; i++) {
+            const tu = feed.entity[i].tripUpdate;
+            if (!tu || !tu.stopTimeUpdate || tu.stopTimeUpdate.length < 2) continue;
+
+            const rawTripId = tu.trip?.tripId || "";
+            const numMatch = rawTripId.match(/(\d{4,6})/);
+            const trainNumber = numMatch ? numMatch[1] : "";
+            if (!trainNumber || seenNumbers.has(trainNumber)) continue;
+            if (trainNumber.length === 6 && (trainNumber[0] === "1" || trainNumber[0] === "2")) continue;
+
+            const rawStops = tu.stopTimeUpdate;
+            const startTs = Number(rawStops[0].departure?.time || rawStops[0].arrival?.time || 0);
+            const endTs = Number(rawStops[rawStops.length - 1].arrival?.time || rawStops[rawStops.length - 1].departure?.time || 0);
+            if (!startTs || !endTs) continue;
+            // Garder les trains de la journée (jusqu’à 4h demain)
+            const endOfServiceDay = dayStartUtc + 86400 + 14400; // +28h
+            if (endTs < dayStartUtc || startTs > endOfServiceDay) continue;
+
+            const isTGV = rawTripId.includes("TGV") || rawTripId.includes("INOUI") || rawTripId.includes("OUIGO") || (trainNumber.length === 4 && !rawTripId.includes("TER"));
+            const prefix = isTGV ? "TGV" : (rawTripId.includes("IC") ? "IC" : "TER");
+
+            const resolvedStops = [];
+            for (let j = 0; j < rawStops.length; j++) {
+              const st = rawStops[j];
+              const uic = extractUic(st.stopId);
+              const stInfo = uic ? stationsObj[uic] : null;
+              if (!stInfo || !stInfo.lat || !stInfo.lng) continue;
+              const ts = Number(st.arrival?.time || st.departure?.time || 0);
+              resolvedStops.push({
+                name: stInfo.name,
+                lat: stInfo.lat,
+                lng: stInfo.lng,
+                time: fastParisTime(ts)
+              });
+            }
+            if (resolvedStops.length < 2) continue;
+
+            seenNumbers.add(trainNumber);
+            schedule.push({
+              id: `${prefix}-${trainNumber}`,
+              number: trainNumber,
+              type: prefix,
+              origin: resolvedStops[0].name,
+              destination: resolvedStops[resolvedStops.length - 1].name,
+              stops: resolvedStops
+            });
+          }
+
+          await env.RAILPULSE_KV.put("static_schedule_v1", JSON.stringify(schedule));
+          await env.RAILPULSE_KV.put("static_schedule_refreshed_at", String(nowSec));
+          console.log("[CRON] Static schedule refreshed:", schedule.length, "trains");
+        }
+      } catch (e) {
+        console.error("[CRON] Schedule refresh error:", e.message);
+      }
+    }
+
+    // ── 2. Vérification des alertes push ─────────────────────────────
     const raw = await env.RAILPULSE_KV.get("push_subs_v1");
     if (!raw) return;
     const subs = JSON.parse(raw);

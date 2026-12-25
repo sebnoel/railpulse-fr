@@ -7,4 +7,4 @@ binding = "RAILPULSE_KV"
 id = "53559c6cb1bf4b44b771546abaa884fa"
 
 [triggers]
-crons = ["0 3 * * *"]
+crons = ["*/5 * * * *"]
