@@ -395,26 +395,72 @@ async function main() {
   const isCI = process.env.CI || process.env.CLOUDFLARE_API_TOKEN;
   const wranglerCmd = isCI ? "wrangler" : "npx wrangler";
   const wranglerOpts = isCI ? { stdio: "inherit", env: { ...process.env } } : { cwd: WORKER_DIR, stdio: "inherit" };
-  try {
-    execSync(
-      `${wranglerCmd} kv:key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_v1" --path="${outputPath}"`,
-      wranglerOpts
-    );
-    execSync(
-      `${wranglerCmd} kv:key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_refreshed_at" "${Math.floor(Date.now() / 1000)}"`,
-      wranglerOpts
-    );
-    // Marquer que le schedule vient du GTFS statique (empêche le cron RT de l'écraser)
-    execSync(
-      `${wranglerCmd} kv:key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_source" "${Math.floor(Date.now() / 1000)}"`,
-      wranglerOpts
-    );
-    console.log("\n✅ Planning uploadé avec succès !");
-  } catch (e) {
-    console.error("\n❌ Erreur wrangler:", e.message);
-    console.log(`\n📁 Le fichier JSON est ici: ${outputPath}`);
-    console.log("   Tu peux l'uploader manuellement avec:");
-    console.log(`   cd worker && npx wrangler kv:key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_v1" --path="${outputPath}"`);
+  // Utiliser l'API REST Cloudflare directement (plus fiable que wrangler CLI en CI)
+  const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const cfApiToken = process.env.CLOUDFLARE_API_TOKEN;
+
+  if (isCI && cfAccountId && cfApiToken) {
+    // Upload via API REST
+    const https = require("https");
+    const kvPut = (key, value) => new Promise((resolve, reject) => {
+      const body = JSON.stringify(value);
+      const req = https.request({
+        hostname: "api.cloudflare.com",
+        path: `/client/v4/accounts/${cfAccountId}/storage/kv/namespaces/${KV_NAMESPACE_ID}/values/${encodeURIComponent(key)}`,
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${cfApiToken}`,
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+      }, (res) => {
+        let data = "";
+        res.on("data", c => data += c);
+        res.on("end", () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) resolve(data);
+          else reject(new Error(`KV PUT ${key}: HTTP ${res.statusCode} - ${data}`));
+        });
+      });
+      req.on("error", reject);
+      req.write(body);
+      req.end();
+    });
+
+    try {
+      const scheduleData = fs.readFileSync(outputPath, "utf-8");
+      console.log(`  Upload static_schedule_v1 (${(Buffer.byteLength(scheduleData) / 1024 / 1024).toFixed(2)} MB)...`);
+      await kvPut("static_schedule_v1", JSON.parse(scheduleData));
+      console.log("  Upload static_schedule_refreshed_at...");
+      await kvPut("static_schedule_refreshed_at", String(Math.floor(Date.now() / 1000)));
+      console.log("  Upload static_schedule_source...");
+      await kvPut("static_schedule_source", String(Math.floor(Date.now() / 1000)));
+      console.log("\n✅ Planning uploadé avec succès via API !");
+    } catch (e) {
+      console.error("\n❌ Erreur API Cloudflare:", e.message);
+      process.exit(1);
+    }
+  } else {
+    // Local: utiliser wrangler CLI
+    try {
+      execSync(
+        `${wranglerCmd} kv key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_v1" --path="${outputPath}"`,
+        wranglerOpts
+      );
+      execSync(
+        `${wranglerCmd} kv key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_refreshed_at" "${Math.floor(Date.now() / 1000)}"`,
+        wranglerOpts
+      );
+      execSync(
+        `${wranglerCmd} kv key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_source" "${Math.floor(Date.now() / 1000)}"`,
+        wranglerOpts
+      );
+      console.log("\n✅ Planning uploadé avec succès !");
+    } catch (e) {
+      console.error("\n❌ Erreur wrangler:", e.message);
+      console.log(`\n📁 Le fichier JSON est ici: ${outputPath}`);
+      console.log("   Tu peux l'uploader manuellement avec:");
+      console.log(`   cd worker && npx wrangler kv key put --namespace-id="${KV_NAMESPACE_ID}" "static_schedule_v1" --path="${outputPath}"`);
+    }
   }
 
   // Nettoyage
