@@ -298,18 +298,25 @@ async function main() {
 
   const tripIds = new Set(activeTrips.map(t => t.trip_id));
 
-  // 7. Lire stops
+  // 7. Lire stops + construire un index par code UIC
   console.log("Lecture des gares...");
   const { rows: stopsRaw } = await readCsvFile(path.join(gtfsDir, "stops.txt"));
   const stopsMap = new Map();
+  const uicMap = new Map(); // code UIC 8 chiffres → { name, lat, lng }
   for (const s of stopsRaw) {
-    stopsMap.set(s.stop_id, {
+    const info = {
       name: s.stop_name,
       lat: parseFloat(s.stop_lat) || 0,
       lng: parseFloat(s.stop_lon) || 0,
-    });
+    };
+    stopsMap.set(s.stop_id, info);
+    // Extraire le code UIC (8 chiffres commençant par 87) depuis le stop_id
+    const uicMatch = s.stop_id.match(/(8[0-9]{7})/);
+    if (uicMatch && info.lat && info.lng && !uicMap.has(uicMatch[1])) {
+      uicMap.set(uicMatch[1], info);
+    }
   }
-  console.log(`  ${stopsMap.size} gares\n`);
+  console.log(`  ${stopsMap.size} gares, ${uicMap.size} codes UIC\n`);
 
   // 8. Lire stop_times (streaming, filtré)
   console.log("Lecture des horaires (peut prendre un moment)...");
@@ -356,16 +363,17 @@ async function main() {
     // Résoudre les gares
     const resolvedStops = [];
     for (const st of rawStops) {
-      // Essayer le stop_id direct, puis avec "StopPoint:" prefix
+      // 1. Essayer le stop_id exact
       let stInfo = stopsMap.get(st.stop_id);
+      // 2. Sinon, extraire le code UIC et chercher dans l'index
       if (!stInfo) {
-        // Chercher par parent_station ou variantes
-        for (const [sid, sdata] of stopsMap) {
-          if (sid.includes(st.stop_id) || st.stop_id.includes(sid)) {
-            stInfo = sdata;
-            break;
-          }
-        }
+        const uicMatch = st.stop_id.match(/(8[0-9]{7})/);
+        if (uicMatch) stInfo = uicMap.get(uicMatch[1]);
+      }
+      // 3. Dernier recours: StopArea:OCE + UIC
+      if (!stInfo) {
+        const uicMatch = st.stop_id.match(/(8[0-9]{7})/);
+        if (uicMatch) stInfo = stopsMap.get(`StopArea:OCE${uicMatch[1]}`);
       }
       if (!stInfo || !stInfo.lat || !stInfo.lng) continue;
 
