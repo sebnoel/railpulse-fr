@@ -379,16 +379,19 @@ async function main() {
 
     if (resolvedStops.length < 2) continue;
 
-    // Déterminer le type
-    const routeName = (route.route_short_name || route.route_long_name || trip.trip_id || "").toUpperCase();
-    const isTGV = routeName.includes("TGV") || routeName.includes("INOUI") || routeName.includes("OUIGO") || (trainNumber.length === 4 && !routeName.includes("TER"));
-    const prefix = isTGV ? "TGV" : (routeName.includes("IC") ? "IC" : "TER");
+    // Déterminer le type en combinant route_short_name, route_long_name et trip_id
+    const allText = `${route.route_short_name || ""} ${route.route_long_name || ""} ${trip.trip_id || ""}`.toUpperCase();
+    let prefix;
+    if (allText.includes("OUIGO")) prefix = "OUIGO";
+    else if (allText.includes("INOUI") || allText.includes("TGV")) prefix = "TGV";
+    else if (/\bIC\b/.test(allText) || allText.includes("INTERCIT")) prefix = "IC";
+    else if (trainNumber.length === 4 && !allText.includes("TER") && !allText.includes("NAV")) prefix = "TGV";
+    else prefix = "TER";
 
     seenIds.add(dedupKey);
-    const displayNumber = trainNumber || trip.trip_id.replace(/[^0-9]/g, "").slice(-5) || trip.trip_id.slice(-8);
     schedule.push({
-      id: `${prefix}-${displayNumber}`,
-      number: displayNumber,
+      id: `${prefix}-${trainNumber}`,
+      number: trainNumber,
       type: prefix,
       origin: resolvedStops[0].name,
       destination: resolvedStops[resolvedStops.length - 1].name,

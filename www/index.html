@@ -1614,7 +1614,7 @@ function findItineraries() {
               if (hIdx2 === -1) return;
               const hub2 = f2.t.stops[hIdx2];
               const margin = Math.round(((hub2.depTs || hub2.ts) - hub1.ts) / 60);
-              if (margin < 2 || margin > 360) return;
+              if (!margin || margin < 2 || margin > 120) return;
 
               // Rejeter si coordonnées manquantes (lng=0 ou lat=0)
               if (!f2.dStop.lat || !f2.dStop.lng || !hub1.lat || !hub1.lng || !f1.oStop.lat || !f1.oStop.lng) return;
