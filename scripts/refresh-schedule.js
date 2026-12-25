@@ -436,14 +436,16 @@ async function main() {
     // Upload via API REST
     const https = require("https");
     const kvPut = (key, value) => new Promise((resolve, reject) => {
-      const body = JSON.stringify(value);
+      // Si la valeur est déjà une string, l'envoyer telle quelle (pas de double JSON.stringify)
+      const body = typeof value === "string" ? value : JSON.stringify(value);
+      const contentType = typeof value === "string" ? "text/plain" : "application/json";
       const req = https.request({
         hostname: "api.cloudflare.com",
         path: `/client/v4/accounts/${cfAccountId}/storage/kv/namespaces/${KV_NAMESPACE_ID}/values/${encodeURIComponent(key)}`,
         method: "PUT",
         headers: {
           "Authorization": `Bearer ${cfApiToken}`,
-          "Content-Type": "application/json",
+          "Content-Type": contentType,
           "Content-Length": Buffer.byteLength(body),
         },
       }, (res) => {
@@ -462,7 +464,7 @@ async function main() {
     try {
       const scheduleData = fs.readFileSync(outputPath, "utf-8");
       console.log(`  Upload static_schedule_v1 (${(Buffer.byteLength(scheduleData) / 1024 / 1024).toFixed(2)} MB)...`);
-      await kvPut("static_schedule_v1", JSON.parse(scheduleData));
+      await kvPut("static_schedule_v1", scheduleData);
       console.log("  Upload static_schedule_refreshed_at...");
       await kvPut("static_schedule_refreshed_at", String(Math.floor(Date.now() / 1000)));
       console.log("  Upload static_schedule_source...");
