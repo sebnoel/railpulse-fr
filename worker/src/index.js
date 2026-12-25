@@ -67,12 +67,36 @@ async function sendApnsPush(env, deviceToken_, title, body, _isSandbox = false) 
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 
 const TRIP_FEED = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates";
+
+function getParisDayStartUtcSec(nowSec) {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  });
+  const [y, m, d] = fmt.format(new Date(nowSec * 1000)).split("-").map(Number);
+  const utcGuess = Date.UTC(y, m - 1, d, 0, 0, 0);
+  const offsetParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Paris",
+    timeZoneName: "shortOffset"
+  }).formatToParts(new Date(utcGuess));
+  const tzVal = offsetParts.find(x => x.type === "timeZoneName")?.value || "GMT+1";
+  const match = tzVal.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+  const sign = match && match[1] === "-" ? -1 : 1;
+  const hours = match ? Number(match[2]) : 1;
+  const mins = match && match[3] ? Number(match[3]) : 0;
+  const offsetSec = sign * (hours * 3600 + mins * 60);
+  return Math.floor((utcGuess - offsetSec * 1000) / 1000);
+}
 const ALERT_FEED = "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-service-alerts";
 
 let memCacheJson = null;
 let memCacheTs = 0;
 let memStationsObj = null;
 let memStaticSchedule = null;
+let memStaticScheduleTs = 0;
+const STATIC_SCHEDULE_TTL_SEC = 900;
 
 function extractUic(stopId) {
   if (!stopId) return null;
@@ -154,9 +178,10 @@ export default {
         const rawSt = await env.RAILPULSE_KV.get("stations_map_v1");
         memStationsObj = rawSt ? JSON.parse(rawSt) : {};
       }
-      if (!memStaticSchedule && env.RAILPULSE_KV) {
+      if (env.RAILPULSE_KV && (!memStaticSchedule || (Math.floor(Date.now() / 1000) - memStaticScheduleTs) > STATIC_SCHEDULE_TTL_SEC)) {
         const rawSch = await env.RAILPULSE_KV.get("static_schedule_v1");
         memStaticSchedule = rawSch ? JSON.parse(rawSch) : [];
+        memStaticScheduleTs = Math.floor(Date.now() / 1000);
       }
       const stationsArr = Object.values(memStationsObj || {}).map(s => ({ n: s.name, lat: s.lat, lng: s.lng }));
       return new Response(JSON.stringify({
@@ -305,12 +330,12 @@ export default {
         });
       }
 
-      if (!memStaticSchedule && env.RAILPULSE_KV) {
+      if (env.RAILPULSE_KV && (!memStaticSchedule || (Math.floor(Date.now() / 1000) - memStaticScheduleTs) > STATIC_SCHEDULE_TTL_SEC)) {
         const rawSch = await env.RAILPULSE_KV.get("static_schedule_v1");
         memStaticSchedule = rawSch ? JSON.parse(rawSch) : [];
+        memStaticScheduleTs = Math.floor(Date.now() / 1000);
       }
-      const parisNowMerge = new Date((nowSec + 3600) * 1000);
-      const dayStartUtc = Math.floor(Date.UTC(parisNowMerge.getUTCFullYear(), parisNowMerge.getUTCMonth(), parisNowMerge.getUTCDate(), -1, 0, 0) / 1000);
+      const dayStartUtc = getParisDayStartUtcSec(nowSec);
       for (const st of (memStaticSchedule || [])) {
         if (seenTrips.has(st.number)) continue;
         const stopsWithTs = (st.stops || []).map(s => {
@@ -320,7 +345,7 @@ export default {
         });
         if (stopsWithTs.length < 2) continue;
         const endTs = stopsWithTs[stopsWithTs.length - 1].ts;
-        if (nowSec > endTs + 300) continue;
+        if (nowSec > endTs + 300 || stopsWithTs[0].ts > nowSec + 7200) continue;
         liveTrains.push({
           ...st,
           isRunning: false,

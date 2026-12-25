@@ -182,12 +182,14 @@
       box-shadow: 0 12px 28px rgba(0,0,0,0.7); display: none; align-items: center; justify-content: space-between; gap: 10px;
     }
     .status-toast.show { display: flex; }
-    .sheet-close-btn {
-      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
-      background: rgba(148,163,184,0.16); border: 1px solid rgba(148,163,184,0.3);
-      color: var(--text); font-size: 16px; line-height: 1;
+    #sheet .sheet-close-btn {
+      position: fixed; right: 14px; bottom: auto; z-index: 9999;
+      width: 34px; height: 34px; border-radius: 50%;
+      background: rgba(15,23,42,0.92); border: 1px solid rgba(255,255,255,0.35);
+      color: #fff; font-size: 20px; line-height: 1;
       display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
+    #sheet:not(.visible) .sheet-close-btn { display: none; }
 
     .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 9px; }
     .metric-box {
@@ -1367,8 +1369,8 @@
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/pasteur|hall\s*1.*|1\s*et\s*2/g, '')
         .replace(/[^a-z0-9]/g, ' ')
-        .replace(/\b(saint|st)\b/g, 'saint')
-        .replace(/\b(sainte|ste)\b/g, 'sainte')
+        .replace(/\b(saint|sainte)\b/g, 'st')
+        .replace(/\bste\b/g, 'st')
         .replace(/\bmt\b/g, 'mont')
         .replace(/\bcdg\b/g, 'charles de gaulle')
         .replace(/\s+/g, ' ')
@@ -1384,14 +1386,7 @@
       const qTokens = q.split(' ').filter(Boolean);
       const sTokens = s.split(' ').filter(Boolean);
       return qTokens.every(qt =>
-        sTokens.some(st =>
-          st.startsWith(qt) ||
-          // Autorise "sa", "sai", "sain" -> "saint"/"sainte" (et "st"/"ste")
-          (qt === 'st' && (st === 'saint' || st === 'sainte')) ||
-          (qt === 'ste' && st === 'sainte') ||
-          (st === 'saint' && 'saint'.startsWith(qt)) ||
-          (st === 'sainte' && 'sainte'.startsWith(qt))
-        )
+        sTokens.some(st => st.startsWith(qt))
       );
     }
 
@@ -1399,17 +1394,28 @@
       const s = normTxt(stationName);
       const q = normTxt(userQuery);
       if (!s || !q) return false;
-      if (q.includes('paris') && q.includes('toutes gares')) return s.includes('paris') || s.includes('montparnasse') || s.includes('vaugirard') || s.includes('gare de lyon') || s.includes('austerlitz') || s.includes('est') || s.includes('nord') || s.includes('lazare');
-      if (q.includes('lyon') && q.includes('toutes gares')) return s.includes('lyon');
-      if (q.includes('lille') && q.includes('toutes gares')) return s.includes('lille');
-      if (q.includes('marseille') && q.includes('toutes gares')) return s.includes('marseille');
-      if (q.includes('bordeaux') && q.includes('toutes gares')) return s.includes('bordeaux');
-      if (q.includes('montpellier') && q.includes('toutes gares')) return s.includes('montpellier');
-      if (q.includes('nimes') && q.includes('toutes gares')) return s.includes('nimes');
-      if (q.includes('avignon') && q.includes('toutes gares')) return s.includes('avignon');
-      if (q.includes('valence') && q.includes('toutes gares')) return s.includes('valence');
+      // Hubs "toutes gares"
+      if (q.includes('paris') && q.includes('toutes gares')) return /^paris |montparnasse|vaugirard|gare de lyon|bercy|austerlitz|st lazare|nord\b|est\b/.test(s);
+      if (q.includes('lyon') && q.includes('toutes gares')) return /\blyon\b/.test(s);
+      if (q.includes('lille') && q.includes('toutes gares')) return /\blille\b/.test(s);
+      if (q.includes('marseille') && q.includes('toutes gares')) return /\bmarseille\b/.test(s);
+      if (q.includes('bordeaux') && q.includes('toutes gares')) return /\bbordeaux\b/.test(s);
+      if (q.includes('montpellier') && q.includes('toutes gares')) return /\bmontpellier\b/.test(s);
+      if (q.includes('nimes') && q.includes('toutes gares')) return /\bnimes\b/.test(s);
+      if (q.includes('avignon') && q.includes('toutes gares')) return /\bavignon\b/.test(s);
+      if (q.includes('valence') && q.includes('toutes gares')) return /\bvalence\b/.test(s);
       if ((q.includes('montparnasse') || q.includes('vaugirard')) && (s.includes('montparnasse') || s.includes('vaugirard'))) return true;
-      return s === q || s.includes(q) || q.includes(s);
+      // Matching exact ou par inclusion directionnelle (la query contient le nom OU le nom contient la query)
+      // Mais seulement si les mots significatifs (≥3 chars) matchent tous
+      if (s === q) return true;
+      if (s.includes(q)) return true;
+      // Pour q.includes(s) : exiger que s ait au moins 2 mots significatifs pour éviter les faux positifs
+      const sWords = s.split(' ').filter(w => w.length >= 3);
+      if (sWords.length >= 2 && sWords.every(w => q.includes(w))) return true;
+      // Token-based : tous les mots significatifs de q sont dans s
+      const qWords = q.split(' ').filter(w => w.length >= 3);
+      if (qWords.length >= 2 && qWords.every(w => s.includes(w))) return true;
+      return false;
     }
 
     function onStationTyping(field) {
@@ -1485,26 +1491,20 @@
 
     // Recherche d'itinéraires directs et avec 1 correspondance autour de l'heure choisie
     
-    function normStation(str) {
-      return (str || '')
-        .toLowerCase()
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/pasteur|hall\s*1.*|vaugirard/g, '')
-        .replace(/[^a-z0-9]/g, ' ')
-        .replace(/\bsaint\b/g, 'st')
-        .replace(/\bsainte\b/g, 'ste')
-        .replace(/\s+/g, ' ')
-        .trim();
-    }
+    // Alias — une seule normalisation partout
+    const normStation = normTxt;
 
     
     function stationMatches(stationName, queryNorm) {
       if (!stationName || !queryNorm) return false;
       const sNorm = normStation(stationName);
-      if (sNorm.includes(queryNorm) || queryNorm.includes(sNorm)) return true;
+      if (sNorm === queryNorm || sNorm.includes(queryNorm)) return true;
       // Si l'utilisateur a choisi "paris montparnasse", matcher aussi "montparnasse"
-      const tokens = queryNorm.split(' ').filter(w => w.length >= 4 && w !== 'paris' && w !== 'gare');
+      const tokens = queryNorm.split(' ').filter(w => w.length >= 3 && w !== 'paris' && w !== 'gare');
       if (tokens.length > 0 && tokens.every(t => sNorm.includes(t))) return true;
+      // Inverse : tous les mots significatifs de la gare sont dans la query (si ≥2 mots)
+      const sWords = sNorm.split(' ').filter(w => w.length >= 3);
+      if (sWords.length >= 2 && sWords.every(w => queryNorm.includes(w))) return true;
       return false;
     }
 
@@ -1514,7 +1514,8 @@
       return Math.sqrt(dLat * dLat + dLng * dLng);
     }
 
-    function findItineraries() {
+    function buildUpcomingConnections(trains, origQ, destQ, nowSec){const hubs=["chambery","lyon","albertville","annecy","grenoble"];const out=[];const parseSec=(t)=>{if(!t||!t.time)return null;const m=/^(\d{1,2}):(\d{2})$/.exec(String(t.time).trim());if(!m)return null;const sec=Number(m[1])*3600+Number(m[2])*60;return sec<nowSec-7200?sec+86400:sec;};for(const a of trains){const sa=a.stops||[];const ia=sa.findIndex(x=>matchStationStrict(x.name,origQ));if(ia<0)continue;const depA=parseSec(sa[ia]);if(depA==null||depA<nowSec-900||depA>nowSec+64800)continue;for(let ja=ia+1;ja<sa.length;ja++){const h=sa[ja];if(!hubs.some(k=>normTxt(h.name).includes(k)))continue;const arrH=parseSec(h);if(arrH==null)continue;let _c=0;for(const b of trains){if(b.id===a.id)continue;if(++_c>1200)break;const sb=b.stops||[];const ib=sb.findIndex(x=>isSameStation(x.name,h.name));if(ib<0)continue;const depB=parseSec(sb[ib]);if(depB==null)continue;const margin=Math.round((depB-arrH)/60);if(margin<5||margin>240)continue;for(let jb=ib+1;jb<sb.length;jb++){const d=sb[jb];if(!matchStationStrict(d.name,destQ))continue;const arrD=parseSec(d);if(arrD==null||arrD<=depB||arrD-depA>43200)continue;out.push({direct:false,leg1Id:a.id,leg2Id:b.id,originName:sa[ia].name,transferStation:h.name,destName:d.name,depTime:sa[ia].time,arrTime:d.time,depTs:depA,arrTs:arrD,marginMin:margin,train1:a,train2:b});}}}}return out;}
+function findItineraries() {
       const origRaw = document.getElementById("origin-input").value.trim();
       const destRaw = document.getElementById("dest-input").value.trim();
       const whenVal = document.getElementById("when-input").value;
@@ -1547,11 +1548,9 @@
       const matchStationStrict = (stationName, rawQuery) => {
         if (!stationName || !rawQuery) return false;
         const s = normTxt(stationName);
-        if (isHubQuery(rawQuery, "paris")) {
-          return /\bparis\b|montparnasse|vaugirard|gare de lyon|bercy|austerlitz|saint lazare|nord|est/.test(s);
-        }
+        if (isHubQuery(rawQuery, "paris")) { return /^paris |montparnasse|vaugirard|gare de lyon|bercy|austerlitz|st lazare|nord\b|est\b/.test(s); }
         if (isHubQuery(rawQuery, "lyon")) {
-          return /\blyon\b|part dieu|perrache|saint exupery/.test(s);
+          return /\blyon\b|part dieu|perrache|st exupery/.test(s);
         }
         if (isHubQuery(rawQuery, "lille")) return /\blille\b/.test(s);
         if (isHubQuery(rawQuery, "marseille")) return /\bmarseille\b/.test(s);
@@ -1563,9 +1562,7 @@
         return isSameStation(stationName, rawQuery);
       };
 
-      const matchWindow = (t, depTs, arrTs) => isUpcoming
-        ? (depTs >= nowSec - 300 && depTs <= Math.max(targetTs + 10800, nowSec + 14400))
-        : (Boolean(t.isRunning) && (!arrTs || arrTs >= nowSec - 300));
+      const matchWindow = (t, depTs, arrTs) => isUpcoming ? ((depTs||0) >= nowSec - 900 && (depTs||0) <= nowSec + 64800) : (Boolean(t.isRunning) && (!arrTs || arrTs >= nowSec - 1800));
 
       const options = [];
       // 1. Directs orientés (oIdx < dIdx)
@@ -1582,13 +1579,13 @@
           type: "direct", leg1Id: t.id, leg2Id: null, transferStation: null,
           originName: displayStationName(oStop.name), destName: displayStationName(dStop.name),
           depTime: oStop.time, arrTime: dStop.time, depTs: oStop.ts, marginMin: null,
-          label: t.id, sub: oStop.time + " → " + dStop.time + " (" + displayStationName(dStop.name) + ")",
+          label: (t.type ? t.type + " " : "") + (t.number || t.id), sub: oStop.time + " → " + dStop.time + " (" + displayStationName(dStop.name) + ")",
           delayMin: t.delayMin || 0
         });
       });
 
       // 2. Correspondances orientées avec 1 changement
-      if (options.length === 0) {
+      if (true) {
         const fromOrig = [];
         const toDest = [];
         allTrains.forEach(t => {
@@ -1609,17 +1606,17 @@
               if (hIdx2 === -1) return;
               const hub2 = f2.t.stops[hIdx2];
               const margin = Math.round(((hub2.depTs || hub2.ts) - hub1.ts) / 60);
-              if (margin < -15 || margin > 180) return;
+              if (margin < 2 || margin > 360) return;
 
               const directD = distKm(f1.oStop.lat, f1.oStop.lng, f2.dStop.lat, f2.dStop.lng);
               const viaD = distKm(f1.oStop.lat, f1.oStop.lng, hub1.lat, hub1.lng) + distKm(hub1.lat, hub1.lng, f2.dStop.lat, f2.dStop.lng);
-              if (directD > 20 && viaD > directD * 1.35) return;
+              if (directD > 20 && viaD > directD * 2.4) return;
 
               options.push({
                 type: "transfer", leg1Id: f1.t.id, leg2Id: f2.t.id, transferStation: hub1.name,
                 originName: displayStationName(f1.oStop.name), destName: displayStationName(f2.dStop.name),
                 depTime: f1.oStop.time, arrTime: f2.dStop.time, depTs: f1.oStop.ts, arrTs: f2.dStop.ts, marginMin: margin,
-                label: f1.t.id.replace("TGV-","") + "→" + f2.t.id.replace("TGV-",""),
+                label: ((f1.t.type||"") + " " + (f1.t.number||f1.t.id)).trim() + " → " + ((f2.t.type||"") + " " + (f2.t.number||f2.t.id)).trim(),
                 sub: f1.oStop.time + "→" + f2.dStop.time + " via " + displayStationName(hub1.name),
                 delayMin: Math.max(f1.t.delayMin || 0, f2.t.delayMin || 0)
               });
@@ -1630,13 +1627,7 @@
 
       // Dédupliquer par leg1Id+leg2Id et trier par heure de départ
       const seen = new Set();
-      const deduped = options.filter(o => {
-        const k = (o.leg1Id || "") + "|" + (o.leg2Id || "");
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      });
-      deduped.sort((a, b) => a.depTs - b.depTs);
+      const deduped = options.filter(o => { if (!o.depTime || !o.arrTime || o.depTs >= o.arrTs) return false; const k = (o.type||"")+"|"+(o.depTime||"")+"|"+(o.arrTime||"")+"|"+(o.transferStation||""); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.depTs - b.depTs);
       proposedOptions = deduped.slice(0, 8);
       proposedOptions.forEach(o => {
         if (o.leg1Id) candidateTrainIds.add(o.leg1Id);
@@ -1648,8 +1639,9 @@
       } else {
         panel.innerHTML = proposedOptions.map((opt, idx) => {
           const bCls = opt.type === "transfer" ? (opt.marginMin >= minWalk + 4 ? "ok" : (opt.marginMin >= minWalk ? "warn" : "danger")) : (opt.delayMin > 5 ? "warn" : "ok");
-          const bTxt = opt.type === "transfer" ? ("Corresp. " + opt.marginMin + "m") : (opt.delayMin > 0 ? ("+" + opt.delayMin + "m") : "Direct");
-          return '<div class="option-item" onclick="selectItineraryOption(' + idx + ')"><div><div class="option-title">' + opt.label + '</div><div class="option-sub">' + opt.sub + '</div></div><span class="badge ' + bCls + '">' + bTxt + '</span></div>';
+          const cleanId=(v)=>{let s=String(v||""); s=s.replace(/^(TGV|TER|IC|OUIGO)-/i,"$1 "); s=s.replace(/(\d{4,6})\d{6,}/g,"$1"); return s.length>30?s.slice(0,27)+"…":s;};
+          const bTxt = opt.type === "transfer" ? (Number.isFinite(opt.marginMin) && opt.marginMin >= 0 && opt.marginMin <= 360 ? ("Corresp. " + opt.marginMin + "m") : "Corresp. --") : (opt.delayMin > 0 ? ("+" + opt.delayMin + "m") : "Direct");
+          return '<div class="option-item" onclick="selectItineraryOption(' + idx + ')"><div><div class="option-title">' + cleanId(opt.label) + '</div><div class="option-sub">' + opt.sub + '</div></div><span class="badge ' + bCls + '">' + bTxt + '</span></div>';
         }).join("");
       }
       panel.classList.add("open");
@@ -1919,10 +1911,10 @@
       }
 
       if (t2 && activeItinerary.transferStation) {
-        const s1 = (t1.stops || []).find(s => isSameStation(s.name, activeItinerary.transferStation));
-        const s2 = (t2.stops || []).find(s => isSameStation(s.name, activeItinerary.transferStation));
-        const dStop = (t2.stops || []).find(s => isSameStation(s.name, activeItinerary.destName)) || t2.stops[t2.stops.length - 1];
-        document.getElementById("ui-train-id").textContent = t1.id + " → " + t2.id;
+        const s1 = (t1.stops || []).find(x => isSameStation(x.name, activeItinerary.transferStation));
+        const s2 = (t2.stops || []).find(x => isSameStation(x.name, activeItinerary.transferStation));
+        const dStop = (t2.stops || []).find(x => isSameStation(x.name, activeItinerary.destName)) || t2.stops[t2.stops.length - 1];
+        const _cid=(v)=>String(v||"").replace(/^(TGV|TER|IC|OUIGO)-/i,"").replace(/(\d{6})\d{8,}/g,"$1…");document.getElementById("ui-train-id").textContent = _cid(t1.id) + " → " + _cid(t2.id);
         document.getElementById("ui-route").textContent = activeItinerary.originName + " → " + activeItinerary.transferStation + " → " + activeItinerary.destName;
         if (!isStoppedUI) document.getElementById("ui-next-stop").textContent = t1.nextStop;
         document.getElementById("ui-eta").textContent = dStop ? dStop.time : t2.eta;
@@ -1933,10 +1925,11 @@
           connEl.style.color = m >= minWalk ? "var(--green)" : "var(--red)";
           connEl.textContent = m + " min";
           riskBox.className = m >= minWalk ? "alert-box safe" : "alert-box";
-          riskText.innerHTML = "Correspondance à <b>" + activeItinerary.transferStation + "</b> : " + s1.time + " → " + s2.time + " (<b>" + m + " min</b>).";
+          const d2 = s2.depTs && s2.depTs !== s2.ts ? new Date(s2.depTs * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : (s2.time || "");
+          riskText.innerHTML = "Correspondance à <b>" + activeItinerary.transferStation + "</b> : " + (s1.time || "") + " → " + d2 + " (<b>" + m + " min</b>).";
         }
       } else {
-        const dStop = (t1.stops || []).find(s => isSameStation(s.name, activeItinerary.destName)) || t1.stops[t1.stops.length - 1];
+        const dStop = (t1.stops || []).find(x => isSameStation(x.name, activeItinerary.destName)) || t1.stops[t1.stops.length - 1];
         document.getElementById("ui-train-id").textContent = t1.id + " · Direct";
         document.getElementById("ui-route").textContent = activeItinerary.originName + " → " + activeItinerary.destName;
         if (!isStoppedUI) document.getElementById("ui-next-stop").textContent = t1.nextStop;
@@ -1947,35 +1940,36 @@
         riskBox.className = t1.delayMin > 5 ? "alert-box" : "alert-box safe";
         riskText.innerHTML = t1.delayMin > 0 ? ("Retard actuel de <b>+" + t1.delayMin + " min</b>.") : "Train en circulation, à l'heure.";
       }
-
-      // Alerte officielle SNCF
-      const offBox = document.getElementById("ui-official-box");
-      const offText = document.getElementById("ui-official-text");
+      const offBox = document.getElementById("ui-official-box"), offText = document.getElementById("ui-official-text");
       if (offBox && offText) {
-        const alert1 = t1.officialAlert || "";
-        const alert2 = t2 ? (t2.officialAlert || "") : "";
-        const alertMsg = [alert1, alert2].filter(Boolean).join(" — ");
-        if (alertMsg) { offText.textContent = alertMsg; offBox.style.display = "flex"; }
-        else { offBox.style.display = "none"; }
+        const msg = [t1.officialAlert || "", t2 ? (t2.officialAlert || "") : ""].filter(Boolean).join(" — ");
+        offText.textContent = msg; offBox.style.display = msg ? "flex" : "none";
       }
-
-      // Vitesse live (quand l'utilisateur est dans le train)
-      const wifiFix = window._wifiTrainFix;
-      const hasLiveSpeed = wifiFix && (Date.now() - wifiFix.ts) < 30000 && typeof wifiFix.speedKmh === "number" && wifiFix.speedKmh >= 0;
-      if (hasLiveSpeed && riskText) {
-        const speedTxt = " · " + Math.round(wifiFix.speedKmh) + " km/h";
-        riskText.innerHTML += "<b>" + speedTxt + "</b>";
+      const wf = window._wifiTrainFix;
+      if (wf && (Date.now() - wf.ts) < 30000 && typeof wf.speedKmh === "number" && wf.speedKmh >= 0 && riskText) {
+        riskText.innerHTML += "<b> · " + Math.round(wf.speedKmh) + " km/h</b>";
       }
-
-      // Liste des arrêts avec heure d'arrivée ET de départ si différentes
+      const slice = (st, f, t, iF, iT) => {
+        const arr = Array.isArray(st) ? st : [];
+        if (!arr.length) return [];
+        let i0 = f ? arr.findIndex(x => isSameStation(x.name, f)) : 0;
+        if (i0 < 0) i0 = 0;
+        if (!iF) i0 = Math.min(arr.length - 1, i0 + 1);
+        let i1 = t ? arr.findIndex((x, i) => i >= i0 && isSameStation(x.name, t)) : arr.length - 1;
+        if (i1 < 0) i1 = arr.length - 1;
+        if (!iT) i1 = Math.max(i0, i1 - 1);
+        return arr.slice(i0, i1 + 1);
+      };
+      const l1 = (t2 && activeItinerary.transferStation) ? slice(t1.stops, activeItinerary.originName, activeItinerary.transferStation, true, true) : slice(t1.stops, activeItinerary.originName, activeItinerary.destName, true, true);
+      const l2 = (t2 && activeItinerary.transferStation) ? slice(t2.stops, activeItinerary.transferStation, activeItinerary.destName, false, true) : [];
       const listEl = document.getElementById("ui-stops-list");
-      const allS = [...(t1.stops || []).map(s => ({ ...s, tid: t1.id })), ...((t2 && t2.stops) ? t2.stops.map(s => ({ ...s, tid: t2.id })) : [])];
-      listEl.innerHTML = allS.map(st => {
-        const arrTime = st.time || "";
-        const depTime = st.depTs && st.depTs !== st.ts ? new Date(st.depTs * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
-        const timeStr = depTime && depTime !== arrTime ? (arrTime + " → " + depTime) : arrTime;
-        const delayStr = st.delayMin && st.delayMin > 0 ? ' <small style="color:#ef4444;">+' + st.delayMin + '</small>' : "";
-        return '<div class="stop-row' + (st.passed ? ' passed' : '') + '"><div class="stop-left"><span class="stop-dot"></span><span>' + st.name + ' <small>(' + st.tid + ')</small></span></div><span class="stop-time">' + timeStr + delayStr + '</span></div>';
+      const allS = [...l1.map(x => ({ ...x, tid: t1.id, tr: Boolean(t2 && activeItinerary.transferStation && isSameStation(x.name, activeItinerary.transferStation)) })), ...l2.map(x => ({ ...x, tid: t2.id, tr: false }))];
+      listEl.innerHTML = allS.map(x => {
+        const aT = x.time || "", dT = x.depTs && x.depTs !== x.ts ? new Date(x.depTs * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
+        const tS = dT && dT !== aT ? (aT + " → " + dT) : aT;
+        const dl = x.delayMin && x.delayMin > 0 ? " <small style=\"color:#ef4444;\">+" + x.delayMin + "</small>" : "";
+        const cls = "stop-row" + (x.passed ? " passed" : "") + (x.tr ? " transfer" : "");
+        return "<div class=\"" + cls + "\"><div class=\"stop-left\" style=\"display:flex;align-items:center;gap:8px;min-width:0;\"><span class=\"stop-dot\" style=\"flex-shrink:0;\"></span><span style=\"white-space:nowrap;overflow:hidden;text-overflow:ellipsis;\">" + displayStationName(x.name) + " <small>(" + x.tid + ")</small></span></div><span class=\"stop-time\" style=\"white-space:nowrap;flex-shrink:0;margin-left:8px;\">" + tS + dl + "</span></div>";
       }).join('');
     }
 
@@ -2811,7 +2805,7 @@
           renderTrains(allTrains); if (typeof purgeNonTrainDotsOutsideItinerary === "function") purgeNonTrainDotsOutsideItinerary();
         }
       } catch (e) {
-        if (++fetchFails >= 3 || !allTrains.length) { statusEl.textContent = "Reconnexion flux SNCF...";
+        const limit = allTrains.length ? 6 : 3; if (++fetchFails >= limit) { statusEl.textContent = "Reconnexion flux SNCF...";
         dotEl.style.background = "var(--amber)"; }
       }
     }
