@@ -1589,6 +1589,7 @@ function findItineraries() {
       if (true) {
         const fromOrig = [];
         const toDest = [];
+        const directTrainIds = new Set(options.filter(o => o.type === "direct").map(o => o.leg1Id));
         allTrains.forEach(t => {
           const stops = t.stops || [];
           const oIdx = stops.findIndex(s => matchStationStrict(s.name, origRaw));
@@ -1596,13 +1597,19 @@ function findItineraries() {
           if (oIdx !== -1 && oIdx < stops.length - 1 && stops[oIdx].lat && stops[oIdx].lng) fromOrig.push({ t, oIdx, oStop: stops[oIdx] });
           if (dIdx > 0 && stops[dIdx].lat && stops[dIdx].lng) toDest.push({ t, dIdx, dStop: stops[dIdx] });
         });
+        // Index des trains qui partent de l'origine (pour filtrer les correspondances inutiles)
+        const fromOrigIds = new Set(fromOrig.map(f => f.t.id));
         fromOrig.forEach(f1 => {
           if (!matchWindow(f1.t, f1.oStop.ts, f1.t.stops[f1.t.stops.length - 1].ts)) return;
+          // Si ce train va déjà direct à la destination, pas besoin de correspondances depuis lui
+          if (directTrainIds.has(f1.t.id)) return;
           for (let i = f1.oIdx + 1; i < f1.t.stops.length; i++) {
             const hub1 = f1.t.stops[i];
             if (matchStationStrict(hub1.name, destRaw)) continue;
             toDest.forEach(f2 => {
               if (f2.t.id === f1.t.id) return;
+              // Si le 2e train part aussi de l'origine, autant le prendre directement
+              if (fromOrigIds.has(f2.t.id)) return;
               const hIdx2 = f2.t.stops.findIndex((s, idx) => idx < f2.dIdx && isSameStation(s.name, hub1.name));
               if (hIdx2 === -1) return;
               const hub2 = f2.t.stops[hIdx2];
