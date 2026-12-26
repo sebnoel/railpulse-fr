@@ -1465,7 +1465,7 @@
       if (!s || !q) return false;
       // Hubs "toutes gares"
       if (q.includes('paris') && q.includes('toutes gares')) return /^paris |montparnasse|vaugirard|gare de lyon|bercy|austerlitz|st lazare/.test(s);
-      if (q.includes('lyon') && q.includes('toutes gares')) return /\blyon\b/.test(s);
+      if (q.includes('lyon') && q.includes('toutes gares')) return /\blyon\b/.test(s) && !/^paris\b/.test(s);
       if (q.includes('lille') && q.includes('toutes gares')) return /\blille\b/.test(s);
       if (q.includes('marseille') && q.includes('toutes gares')) return /\bmarseille\b/.test(s);
       if (q.includes('bordeaux') && q.includes('toutes gares')) return /\bbordeaux\b/.test(s);
@@ -1626,7 +1626,7 @@ function findItineraries() {
         const s = normTxt(stationName);
         if (isHubQuery(rawQuery, "paris")) { return /^paris |montparnasse|vaugirard|gare de lyon|bercy|austerlitz|st lazare/.test(s); }
         if (isHubQuery(rawQuery, "lyon")) {
-          return /\blyon\b|part dieu|perrache|st exupery/.test(s);
+          return (/\blyon\b|part dieu|perrache|st exupery/.test(s)) && !/^paris\b/.test(s);
         }
         if (isHubQuery(rawQuery, "lille")) return /\blille\b/.test(s);
         if (isHubQuery(rawQuery, "marseille")) return /\bmarseille\b/.test(s);
