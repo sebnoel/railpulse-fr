@@ -1700,6 +1700,9 @@ function findItineraries() {
               const directD = distKm(f1.oStop.lat, f1.oStop.lng, f2.dStop.lat, f2.dStop.lng);
               const viaD = distKm(f1.oStop.lat, f1.oStop.lng, hub1.lat, hub1.lng) + distKm(hub1.lat, hub1.lng, f2.dStop.lat, f2.dStop.lng);
               if (directD > 20 && viaD > directD * 2.4) return;
+              // Le hub doit rapprocher de la destination (sinon correspondance absurde)
+              const hubToDestD = distKm(hub1.lat, hub1.lng, f2.dStop.lat, f2.dStop.lng);
+              if (directD > 30 && hubToDestD >= directD * 0.85) return;
 
               options.push({
                 type: "transfer", leg1Id: f1.t.id, leg2Id: f2.t.id, transferStation: hub1.name,
@@ -1714,9 +1717,22 @@ function findItineraries() {
         });
       }
 
-      // Dédupliquer par leg1Id+leg2Id et trier par heure de départ
+      // Dédupliquer : pour les correspondances, garder UNE SEULE par train de départ (arrivée la plus tôt)
+      const valid = options.filter(o => o.depTime && o.arrTime && o.depTs < o.arrTs);
+      const bestByLeg1 = new Map();
+      valid.forEach(o => {
+        if (o.type === "direct") return; // les directs passent toujours
+        const k = o.leg1Id;
+        const existing = bestByLeg1.get(k);
+        if (!existing || (o.arrTs || Infinity) < (existing.arrTs || Infinity)) bestByLeg1.set(k, o);
+      });
+      const bestTransferIds = new Set(Array.from(bestByLeg1.values()).map(o => o));
       const seen = new Set();
-      const deduped = options.filter(o => { if (!o.depTime || !o.arrTime || o.depTs >= o.arrTs) return false; const k = (o.type||"")+"|"+(o.depTime||"")+"|"+(o.arrTime||"")+"|"+(o.transferStation||""); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.depTs - b.depTs);
+      const deduped = valid.filter(o => {
+        if (o.type === "transfer" && !bestTransferIds.has(o)) return false;
+        const k = (o.type||"")+"|"+(o.depTime||"")+"|"+(o.arrTime||"")+"|"+(o.transferStation||"");
+        if (seen.has(k)) return false; seen.add(k); return true;
+      }).sort((a, b) => a.depTs - b.depTs);
       proposedOptions = deduped.slice(0, 8);
       proposedOptions.forEach(o => {
         if (o.leg1Id) candidateTrainIds.add(o.leg1Id);
